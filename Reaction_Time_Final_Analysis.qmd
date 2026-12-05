@@ -1,0 +1,1301 @@
+---
+title: "Reaction Time — Final Statistical Analysis"
+format:
+  html:
+    toc: true
+    number-sections: true
+    code-fold: true
+    code-tools: true
+execute:
+  warning: true
+  message: false
+---
+
+# Research questions
+
+1. Is reaction time generally lower after practice?
+2. Does improvement differ across the four sessions?
+3. Does improvement differ between the 5- and 10-trial groups?
+
+Model 1 directly analyzes changes; Model 2 explores adjusted associations and prediction. Negative changes indicate improvement. The overall before/after comparison does not isolate a causal practice effect without a no-practice control.
+
+# Data preparation
+
+Use the same `rt_analysis.csv` as in the original analysis. Place it beside this QMD. The code below retains the original correction for participant 15. Install `tidyverse`, `nlme`, `lme4`, `knitr`, and `robustlmm` before rendering.
+```{r}
+library(ggplot2)
+
+p_change <- ggplot(
+  df,
+  aes(x = Session,
+      y = RT_change,
+      fill = PracticeTimes)
+) +
+  geom_boxplot(alpha = 0.7) +
+  geom_hline(yintercept = 0,
+             linetype = "dashed") +
+  scale_fill_manual(
+    values = c("skyblue2", "salmon2")
+  ) +
+  labs(
+    x = "Session",
+    y = "Change in reaction time (ms)",
+    fill = "Practice trials"
+  ) +
+  theme_bw(base_size = 14) +
+theme(
+  legend.position = "bottom",
+  legend.title = element_text(size = 15),
+  legend.text = element_text(size = 12),
+  legend.key.size = unit(0.6, "cm"),
+  axis.title = element_text(size = 14),
+  axis.text = element_text(size = 12)
+)
+
+p_change
+
+```
+
+
+```{r}
+library(tidyverse)
+library(lme4)
+library(nlme)
+
+df <- read_csv("rt_analysis.csv", show_col_types = FALSE) |>
+  mutate(
+    PracticeTimes = if_else(Id == 15, 5, PracticeTimes)
+  ) |>
+  filter(
+    !is.na(RT_change),
+    !is.na(PracticeTimes),
+    !is.na(Session),
+    !is.na(Id)
+  ) |>
+  mutate(
+    Id = factor(Id),
+    PracticeTimes = factor(PracticeTimes, levels = c(5, 10)),
+    Session = factor(
+      as.character(Session),
+      levels = c("1.1", "1.2", "2.1", "2.2")
+    ),
+    Day = factor(sub("\\..*$", "", as.character(Session))),
+    TimeOfDay = factor(
+      if_else(
+        grepl("\\.1$", as.character(Session)),
+        "Morning", "Evening"
+      ),
+      levels = c("Morning", "Evening")
+    )
+  )
+
+head(df)
+```
+
+
+```{r}
+df |> summarise(Observations = n(), Participants = n_distinct(Id))
+stopifnot(all(df$Benchmark > 0), !anyNA(df$Benchmark), !anyNA(df$AfterPractice))
+B <- 5000 # Set to 50 for a quick trial run, then restore 5000.
+dir.create("report_figures", showWarnings = FALSE)
+```
+
+
+# Exploratory analysis
+
+The scatterplot is descriptive and does not adjust for repeated measurements.
+
+
+```{r}
+library(ggplot2)
+
+ggplot(df, aes(x = Benchmark, y = AfterPractice)) +
+  geom_point(alpha = 0.7, size = 1.7) +
+  geom_abline(
+    intercept = 0, slope = 1,
+    linetype = "dashed", color = "gray1"
+  ) +
+  geom_smooth(
+    aes(color = "Linear fit"),
+    method = "lm", se = FALSE
+  ) +
+  geom_smooth(
+    aes(color = "LOESS"),
+    method = "loess", se = FALSE
+  ) +
+  scale_color_manual(
+    name = NULL,
+    values = c("Linear fit" = "skyblue2",
+               "LOESS" = "salmon2")
+  ) +
+  labs(
+    x = "Benchmark reaction time (ms)",
+    y = "Post-practice reaction time (ms)"
+  ) +
+  theme_bw() +
+  theme(legend.position = "bottom") +
+  theme_bw(base_size = 14) +
+theme(
+  legend.position = "bottom",
+  legend.title = element_text(size = 15),
+  legend.text = element_text(size = 12),
+  legend.key.size = unit(0.6, "cm"),
+  axis.title = element_text(size = 14),
+  axis.text = element_text(size = 12)
+)
+```
+
+
+```{r}
+ggsave("report_figures/loess.png", width = 5, height = 3.5, dpi = 300)
+ggplot(df, aes(Session, RT_change, fill = PracticeTimes)) +
+  geom_boxplot() + geom_hline(yintercept = 0, linetype = 2) +
+  labs(y = "Change in reaction time (ms)") + theme_bw()
+ggsave("report_figures/change_by_session.pdf", width = 5, height = 3.5)
+```
+
+
+# Model 1: Change in reaction time
+
+Both specifications use REML.
+
+
+```{r}
+m_overall <- nlme::lme(
+  fixed = RT_change ~ 1,
+  random = ~ 1 | Id,
+  data = df,
+  method = "REML"
+)
+
+summary(m_overall)
+```
+
+
+```{r}
+m_change <- nlme::lme(
+  fixed = RT_change ~ Session + PracticeTimes,
+  random = ~ 1 | Id,
+  data = df,
+  method = "REML"
+)
+
+summary(m_change)
+```
+
+
+## Residual diagnostics
+
+Compare the two specifications.
+
+
+```{r}
+par(mfrow = c(2, 2),
+    mar = c(4, 4, 2, 1),
+    mgp = c(2.2, 0.7, 0))
+
+# Model 1(a): Residuals vs fitted
+plot(fitted(m_overall),
+     residuals(m_overall, type = "normalized"),
+     xlab = "Fitted values",
+     ylab = "Normalized residuals",
+     main = "Model 1(a): Residuals vs Fitted",
+     pch = 19, col = "gray40")
+abline(h = 0, col = "red", lty = 2)
+
+# Model 1(a): Normal Q-Q plot
+qqnorm(residuals(m_overall, type = "normalized"),
+       main = "Model 1(a): Normal Q-Q",
+       pch = 19, col = "gray40")
+qqline(residuals(m_overall, type = "normalized"),
+       col = "red", lty = 2)
+
+# Model 1(b): Residuals vs fitted
+plot(fitted(m_change),
+     residuals(m_change, type = "normalized"),
+     xlab = "Fitted values",
+     ylab = "Normalized residuals",
+     main = "Model 1(b): Residuals vs Fitted",
+     pch = 19, col = "gray40")
+abline(h = 0, col = "red", lty = 2)
+
+# Model 1(b): Normal Q-Q plot
+qqnorm(residuals(m_change, type = "normalized"),
+       main = "Model 1(b): Normal Q-Q",
+       pch = 19, col = "gray40")
+qqline(residuals(m_change, type = "normalized"),
+       col = "red", lty = 2)
+```
+
+
+```{r}
+par(mfrow = c(1, 1))
+```
+
+
+```{r}
+pdf("report_figures/model1_diagnostics.pdf", width = 7, height = 5)
+par(mfrow = c(2, 2),
+    mar = c(4, 4, 2, 1),
+    mgp = c(2.2, 0.7, 0))
+
+# Model 1(a): Residuals vs fitted
+plot(fitted(m_overall),
+     residuals(m_overall, type = "normalized"),
+     xlab = "Fitted values",
+     ylab = "Normalized residuals",
+     main = "Model 1(a): Residuals vs Fitted",
+     pch = 19, col = "gray40")
+abline(h = 0, col = "red", lty = 2)
+
+# Model 1(a): Normal Q-Q plot
+qqnorm(residuals(m_overall, type = "normalized"),
+       main = "Model 1(a): Normal Q-Q",
+       pch = 19, col = "gray40")
+qqline(residuals(m_overall, type = "normalized"),
+       col = "red", lty = 2)
+
+# Model 1(b): Residuals vs fitted
+plot(fitted(m_change),
+     residuals(m_change, type = "normalized"),
+     xlab = "Fitted values",
+     ylab = "Normalized residuals",
+     main = "Model 1(b): Residuals vs Fitted",
+     pch = 19, col = "gray40")
+abline(h = 0, col = "red", lty = 2)
+
+# Model 1(b): Normal Q-Q plot
+qqnorm(residuals(m_change, type = "normalized"),
+       main = "Model 1(b): Normal Q-Q",
+       pch = 19, col = "gray40")
+qqline(residuals(m_change, type = "normalized"),
+       col = "red", lty = 2)
+dev.off()
+```
+
+
+## Additional diagnostics
+
+
+
+
+```{r}
+res_a <- residuals(m_overall, type = "normalized")
+res_b <- residuals(m_change, type = "normalized")
+boxplot(
+  res_a ~ df$Session,
+  xlab = "Session",
+  ylab = "Normalized Residuals",
+  main = "Residuals by Session"
+)
+```
+
+
+```{r}
+boxplot(
+  res_a ~ df$PracticeTimes,
+  xlab = "Practice Amount",
+  ylab = "Normalized Residuals",
+  main = "Residuals by Practice Amount"
+)
+```
+
+
+```{r}
+re_a <- ranef(m_overall)[, 1]
+
+qqnorm(
+  re_a,
+  main = "Normal Q-Q Plot of Random Intercepts"
+)
+qqline(re_a, col = "red", lwd = 2)
+```
+
+
+```{r}
+plot(
+  m_overall,
+  resid(., type = "normalized") ~
+    as.numeric(Session) | Id,
+  abline = 0
+)
+```
+
+
+## Participant-level bootstrap
+
+Resample entire participants and assign new IDs to repeated copies.
+
+
+```{r}
+set.seed(490)
+
+B <- B
+
+boot_data <- getData(m_change)
+ids <- unique(as.character(boot_data$Id))
+
+get_estimates <- function(model_a, model_b) {
+
+  a <- fixef(model_a)
+  b <- fixef(model_b)
+
+  c(
+    mu = unname(a["(Intercept)"]),
+    gamma_12 = unname(b["Session1.2"]),
+    gamma_21 = unname(b["Session2.1"]),
+    gamma_22 = unname(b["Session2.2"]),
+    delta = unname(b["PracticeTimes10"])
+  )
+}
+
+original <- get_estimates(m_overall, m_change)
+
+boot_results <- replicate(B, {
+
+  sampled_ids <- sample(
+    ids, length(ids), replace = TRUE
+  )
+
+  boot_df <- bind_rows(
+    lapply(seq_along(sampled_ids), function(k) {
+      boot_data |>
+        filter(as.character(Id) == sampled_ids[k]) |>
+        mutate(BootId = k)
+    })
+  )
+
+  boot_df$BootId <- factor(boot_df$BootId)
+
+  boot_df$Session <- factor(
+    boot_df$Session,
+    levels = levels(boot_data$Session)
+  )
+
+  boot_df$PracticeTimes <- factor(
+    boot_df$PracticeTimes,
+    levels = levels(boot_data$PracticeTimes)
+  )
+
+  # Refit Model 1(a)
+  fit_a <- tryCatch(
+    lme(
+      fixed = RT_change ~ 1,
+      random = ~ 1 | BootId,
+      data = boot_df,
+      method = "REML",
+      control = lmeControl(
+        maxIter = 100,
+        msMaxIter = 100
+      )
+    ),
+    error = function(e) NULL
+  )
+
+  # Refit Model 1(b)
+  fit_b <- tryCatch(
+    lme(
+      fixed = RT_change ~ Session + PracticeTimes,
+      random = ~ 1 | BootId,
+      data = boot_df,
+      method = "REML",
+      control = lmeControl(
+        maxIter = 100,
+        msMaxIter = 100
+      )
+    ),
+    error = function(e) NULL
+  )
+
+  estimates <- setNames(
+    rep(NA_real_, 5),
+    names(original)
+  )
+
+  if (!is.null(fit_a)) {
+    estimates["mu"] <- unname(
+      fixef(fit_a)["(Intercept)"]
+    )
+  }
+
+  if (!is.null(fit_b)) {
+    b <- fixef(fit_b)
+
+    estimates["gamma_12"] <- unname(b["Session1.2"])
+    estimates["gamma_21"] <- unname(b["Session2.1"])
+    estimates["gamma_22"] <- unname(b["Session2.2"])
+    estimates["delta"] <- unname(b["PracticeTimes10"])
+  }
+
+  estimates
+})
+
+rownames(boot_results) <- names(original)
+
+cat(
+  "Successful fits for Model 1(a):",
+  sum(is.finite(boot_results["mu", ])),
+  "/", B, "\n"
+)
+```
+
+
+```{r}
+cat(
+  "Successful fits for Model 1(b):",
+  sum(complete.cases(t(boot_results[2:5, ]))),
+  "/", B, "\n"
+)
+```
+
+
+```{r}
+original
+```
+
+
+```{r}
+boot_results_raw <- boot_results
+boot_results <- boot_results[, complete.cases(t(boot_results)), drop = FALSE]
+stopifnot(ncol(boot_results) > 1)
+```
+
+
+```{r}
+boot_summary <- data.frame(
+  Parameter = names(original),
+  Estimate = unname(original),
+  Bootstrap_Mean = rowMeans(boot_results),
+  Bootstrap_SE = apply(boot_results, 1, sd),
+  Bootstrap_Bias = rowMeans(boot_results) - original,
+  CI_lower = apply(boot_results, 1, quantile, 0.025),
+  CI_upper = apply(boot_results, 1, quantile, 0.975)
+)
+
+knitr::kable(boot_summary, digits = 4)
+```
+
+
+## Q1: Overall improvement
+
+One-sided centered bootstrap test.
+
+
+```{r}
+mu_hat <- unname(original["mu"])
+mu_boot <- boot_results["mu", ]
+
+# 95% percentile confidence interval
+mu_ci <- quantile(mu_boot, c(0.025, 0.975))
+
+# Center the bootstrap distribution under H0
+mu_null <- mu_boot - mu_hat
+
+# One-sided bootstrap p-value
+p_q1 <- (sum(mu_null <= mu_hat) + 1) /
+  (length(mu_null) + 1)
+
+data.frame(
+  Estimate = mu_hat,
+  Bootstrap_SE = sd(mu_boot),
+  CI_lower = unname(mu_ci[1]),
+  CI_upper = unname(mu_ci[2]),
+  p_value = p_q1
+)
+```
+
+
+## Q2: Session effects
+
+Joint centered bootstrap Wald test.
+
+
+```{r}
+gamma_names <- c(
+  "gamma_12", "gamma_21", "gamma_22"
+)
+
+gamma_hat <- unname(original[gamma_names])
+
+gamma_boot <- t(
+  boot_results[gamma_names, , drop = FALSE]
+)
+
+# Bootstrap covariance matrix
+V_boot <- cov(gamma_boot)
+V_inv <- solve(V_boot)
+
+# Observed Wald statistic
+W_obs <- drop(
+  t(gamma_hat) %*% V_inv %*% gamma_hat
+)
+
+# Center the bootstrap estimates under H0
+gamma_null <- sweep(
+  gamma_boot, 2, gamma_hat, "-"
+)
+
+# Bootstrap Wald statistics
+W_boot <- apply(gamma_null, 1, function(g) {
+  drop(t(g) %*% V_inv %*% g)
+})
+
+# Joint bootstrap p-value
+p_q2 <- (sum(W_boot >= W_obs) + 1) /
+  (length(W_boot) + 1)
+
+data.frame(
+  Wald_statistic = W_obs,
+  p_value = p_q2
+)
+```
+
+
+```{r}
+knitr::kable(data.frame(Comparison = gamma_names, Estimate = gamma_hat, CI_lower = apply(gamma_boot, 2, quantile, .025), CI_upper = apply(gamma_boot, 2, quantile, .975)), digits = 4)
+```
+
+
+## Q3: Practice amount
+
+Two-sided centered bootstrap test.
+
+
+```{r}
+delta_hat <- unname(original["delta"])
+delta_boot <- boot_results["delta", ]
+
+# 95% percentile confidence interval
+delta_ci <- quantile(delta_boot, c(0.025, 0.975))
+
+# Center the bootstrap distribution under H0
+delta_null <- delta_boot - delta_hat
+
+# Two-sided bootstrap p-value
+p_q3 <- (sum(abs(delta_null) >= abs(delta_hat)) + 1) /
+  (length(delta_null) + 1)
+
+data.frame(
+  Estimate = delta_hat,
+  Bootstrap_SE = sd(delta_boot),
+  CI_lower = unname(delta_ci[1]),
+  CI_upper = unname(delta_ci[2]),
+  p_value = p_q3
+)
+```
+
+
+# Model 2: Preliminary model and development
+
+The initial model uses Session. All comparisons of fixed effects use ML. The preliminary fit below is also set to ML for consistency.
+
+
+```{r}
+m0 <- lmer(
+  AfterPractice ~ Benchmark + PracticeTimes +
+    Session + (1 | Id),
+  data = df,
+  REML = FALSE
+)
+
+summary(m0)
+```
+
+
+```{r}
+VarCorr(m0)
+```
+
+
+## Preliminary diagnostics
+
+
+
+
+```{r}
+m0_dia <- data.frame(
+  fitted = fitted(m0),
+  residual = resid(m0),
+  standardized_residual = resid(m0) / sigma(m0),
+  Benchmark = df$Benchmark
+)
+
+ggplot(m0_dia, aes(x = fitted, y = residual)) +
+  geom_point(alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Residuals vs Fitted Values",
+    x = "Fitted post-practice RT (ms)",
+    y = "Residual (ms)"
+  )
+```
+
+
+```{r}
+ggplot(m0_dia, aes(sample = standardized_residual)) +
+  stat_qq() +
+  stat_qq_line() +
+  labs(
+    title = "Normal Q-Q Plot of Standardized Residuals"
+  )
+```
+
+
+```{r}
+ggplot(m0_dia, aes(x = Benchmark, y = residual)) +
+  geom_point(alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Residuals vs Baseline Reaction Time",
+    x = "Baseline RT (ms)",
+    y = "Residual (ms)"
+  ) +
+  theme_minimal()
+```
+
+
+## Benchmark functional form
+
+Compare linear, log and quadratic log terms.
+
+
+```{r}
+m0_linear <- update(m0, REML = FALSE)
+
+m0_log <- lmer(
+  AfterPractice ~ log(Benchmark) +
+    PracticeTimes + Session + (1 | Id),
+  data = df,
+  REML = FALSE
+)
+
+m0_log_quad <- update(
+  m0_log,
+  formula. = . ~ . + I(log(Benchmark)^2)
+)
+
+anova(m0_linear, m0_log)
+```
+
+
+```{r}
+anova(m0_log, m0_log_quad)
+```
+
+
+```{r}
+m_dia <- data.frame(
+  Benchmark = df$Benchmark,
+  Log = resid(m0_log),
+  LogQuad = resid(m0_log_quad)
+)
+
+ggplot(m_dia, aes(x = Benchmark)) +
+  geom_point(aes(y = Log), alpha = 0.5, color = "grey60") +
+  geom_smooth(aes(y = Log), method = "loess",
+              se = FALSE, color = "red") +
+  geom_smooth(aes(y = LogQuad), method = "loess",
+              se = FALSE, color = "blue") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Residual Curvature: Log vs Log-Quadratic Model",
+    x = "Baseline RT (ms)",
+    y = "Residual (ms)"
+  )
+```
+
+
+## Temporal representation
+
+Compare Session with additive Day and TimeOfDay.
+
+
+```{r}
+m_time_session <- m0_log_quad
+
+m_time_day <- lmer(
+  AfterPractice ~ log(Benchmark) +
+    I(log(Benchmark)^2) +
+    PracticeTimes + Day + TimeOfDay + (1 | Id),
+  data = df,
+  REML = FALSE
+)
+
+anova(m_time_day, m_time_session)
+```
+
+
+```{r}
+m_time_day_dia <- data.frame(
+  fitted = fitted(m_time_day),
+  residual = resid(m_time_day),
+  standardized_residual = resid(m_time_day) / sigma(m_time_day)
+)
+
+ggplot(
+  m_time_day_dia,
+  aes(x = fitted, y = sqrt(abs(standardized_residual)))
+) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "Scale-Location Plot",
+    x = "Fitted post-practice RT (ms)",
+    y = "sqrt(|Standardized residual|)"
+  )
+```
+
+
+## Residual variance structure
+
+Compare constant variance with a power variance function.
+
+
+```{r}
+m_unweighted <- nlme::lme(
+  fixed = AfterPractice ~ log(Benchmark) +
+    I(log(Benchmark)^2) +
+    PracticeTimes + Day + TimeOfDay,
+  random = ~ 1 | Id,
+  data = df,
+  method = "ML"
+)
+
+m_weighted <- update(
+  m_unweighted,
+  weights = nlme::varPower(form = ~ fitted(.))
+)
+
+anova(m_unweighted, m_weighted)
+```
+
+
+```{r}
+m_weighted_dia <- data.frame(
+  fitted = fitted(m_weighted),
+  residual = resid(m_weighted, type = "pearson")
+)
+
+ggplot(m_weighted_dia, aes(x = fitted, y = residual)) +
+  geom_point(alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Residuals vs Fitted Values (Weighted Model)",
+    x = "Fitted Values (ms)",
+    y = "Pearson Residuals"
+  )
+```
+
+
+```{r}
+qqnorm(
+  resid(m_weighted, type = "pearson"),
+  main = "Normal Q-Q Plot of Weighted Residuals"
+)
+
+qqline(
+  resid(m_weighted, type = "pearson")
+)
+```
+
+
+```{r}
+random_effects <- ranef(m_weighted)
+
+qqnorm(
+  random_effects[, 1],
+  main = "Normal Q-Q Plot of Random Intercepts"
+)
+
+qqline(random_effects[, 1])
+```
+
+
+```{r}
+VarCorr(m_weighted)
+```
+
+
+```{r}
+coef(
+  m_weighted$modelStruct$varStruct,
+  unconstrained = FALSE
+)
+```
+
+
+# Model 2: Backward selection
+
+Use the same complete-case dataset for all candidate comparisons. Protect benchmark terms, practice amount, day and time of day. Rank optional terms by marginal F-test p-value and accept a removal only when AIC decreases.
+
+
+```{r}
+candidate_vars <- c(
+  "Id", "AfterPractice", "Benchmark",
+  "PracticeTimes", "Day", "TimeOfDay",
+  "SleepHours", "RecentCaff", "LastMeal",
+  "Device", "VideoGame", "Sports",
+  "Gender", "Height"
+)
+
+df_full <- df |>
+  tidyr::drop_na(all_of(candidate_vars)) |>
+  droplevels()
+
+m_full <- nlme::lme(
+  fixed = AfterPractice ~ log(Benchmark) +
+    I(log(Benchmark)^2) +
+    PracticeTimes + Day + TimeOfDay +
+    SleepHours + RecentCaff + LastMeal +
+    Device + VideoGame + Sports +
+    Gender + Height,
+  random = ~ 1 | Id,
+  weights = nlme::varPower(form = ~ fitted(.)),
+  data = df_full,
+  method = "ML",
+  na.action = na.fail
+)
+anova(m_full, type = "marginal")
+
+round(summary(m_full)$tTable, 4)
+```
+
+
+```{r}
+keep_vars <- c(
+  "(Intercept)",
+  "log(Benchmark)",
+  "I(log(Benchmark)^2)",
+  "PracticeTimes",
+  "Day",
+  "TimeOfDay"
+)
+
+remove_cov <- function(model, covariate) {
+
+  reduced_model <- update(
+    model,
+    fixed. = as.formula(
+      paste(". ~ . -", covariate)
+    )
+  )
+
+  comparison <- anova(reduced_model, model)
+
+  result <- data.frame(
+    Removed = covariate,
+    AIC_current = AIC(model),
+    AIC_reduced = AIC(reduced_model),
+    Delta_AIC = AIC(reduced_model) - AIC(model),
+    BIC_current = BIC(model),
+    BIC_reduced = BIC(reduced_model),
+    Delta_BIC = BIC(reduced_model) - BIC(model),
+    LRT_p = comparison[2, "p-value"]
+  )
+
+  return(list(
+    model = reduced_model,
+    comparison = result
+  ))
+}
+```
+
+
+```{r}
+backward_selection <- function(model, keep_vars) {
+
+  current_model <- model
+  selection_history <- data.frame()
+  step <- 1
+
+  repeat {
+
+    # Obtain marginal F-test p-values
+    tests <- as.data.frame(
+      anova(current_model, type = "marginal")
+    )
+
+    tests$Variable <- rownames(tests)
+
+    # Rank eligible predictors by decreasing p-value
+    candidates <- tests |>
+      filter(!Variable %in% keep_vars) |>
+      arrange(desc(`p-value`))
+
+    if (nrow(candidates) == 0) {
+      break
+    }
+
+    removed <- FALSE
+
+    # Consider each candidate in order
+    for (v in candidates$Variable) {
+
+      result <- remove_cov(current_model, v)
+
+      comparison <- result$comparison
+
+      comparison$Step <- step
+
+      comparison$Marginal_p <- candidates$`p-value`[
+        match(v, candidates$Variable)
+      ]
+
+      comparison$Decision <- ifelse(
+        comparison$Delta_AIC < 0,
+        "Remove",
+        "Retain"
+      )
+
+      selection_history <- bind_rows(
+        selection_history,
+        comparison
+      )
+
+      # Accept removal if AIC decreases
+      if (comparison$Delta_AIC < 0) {
+
+        current_model <- result$model
+
+        cat("Step", step, "- Removed:", v,
+            "| AIC:", round(AIC(current_model), 3),
+            "\n")
+
+        removed <- TRUE
+        step <- step + 1
+
+        break
+      }
+    }
+
+    # Stop when no candidate removal improves AIC
+    if (!removed) {
+      cat("No further removal improves AIC.\n")
+      break
+    }
+  }
+
+  return(list(
+    model = current_model,
+    history = selection_history
+  ))
+}
+
+selection <- backward_selection(
+  model = m_full,
+  keep_vars = keep_vars
+)
+```
+
+
+```{r}
+m_main <- selection$model
+
+summary(m_main)
+```
+
+
+```{r}
+selection$history |>
+  select(
+    Step,
+    Removed,
+    Marginal_p,
+    AIC_current,
+    AIC_reduced,
+    Delta_AIC,
+    Delta_BIC,
+    LRT_p,
+    Decision
+  ) |>
+  knitr::kable(digits = 4)
+```
+
+
+```{r}
+formula(m_main)
+```
+
+
+```{r}
+anova(m_main, type = "marginal")
+```
+
+
+```{r}
+AIC(m_main)
+```
+
+
+```{r}
+BIC(m_main)
+```
+
+
+## Random intercept assessment
+
+Compare the selected LMM with a GLS model having the same fixed effects and variance structure. The ordinary LRT reference distribution is not valid at a zero variance boundary; use AIC and variance estimates descriptively.
+
+
+```{r}
+VarCorr(m_main)
+m_gls <- gls(formula(m_main), weights = varPower(form = ~ fitted(.)),
+             data = df_full, method = "ML", na.action = na.fail)
+AIC(m_gls, m_main)
+BIC(m_gls, m_main)
+```
+
+
+## Exploratory interaction comparisons
+
+Test interactions individually, preserving main effects. The baseline interaction here tests only the linear log term, not the entire quadratic relationship.
+
+
+```{r}
+interaction_vars <- c("Gender", "VideoGame", "RecentCaff", "log(Benchmark)")
+interaction_vars <- intersect(interaction_vars, attr(terms(formula(m_main)), "term.labels"))
+interaction_models <- list()
+interaction_results <- data.frame()
+for (v in interaction_vars) {
+  fit <- tryCatch(update(m_main, fixed. = as.formula(paste0(". ~ . + PracticeTimes:", v))), error = function(e) {message(conditionMessage(e)); NULL})
+  if (is.null(fit)) next
+  interaction_models[[v]] <- fit
+  cmp <- anova(m_main, fit)
+  interaction_results <- bind_rows(interaction_results, data.frame(
+    Interaction = v, AIC = AIC(fit), Delta_AIC = AIC(fit)-AIC(m_main),
+    Delta_BIC = BIC(fit)-BIC(m_main), LRT_p = cmp[2,"p-value"]))
+}
+knitr::kable(interaction_results, digits = 4)
+```
+
+
+# Model 2: Final additive model
+
+For now retain the selected additive LMM and ML estimation. Review the GLS and interaction results before treating this choice as final. If the specification changes, revise the downstream inference (especially the practice contrast for interactions).
+
+
+```{r}
+m_final <- m_main
+summary(m_final)
+VarCorr(m_final)
+coef(m_final$modelStruct$varStruct, unconstrained = FALSE)
+formula(m_final)
+stopifnot(m_final$method == "ML")
+```
+
+
+## Final residual diagnostics
+
+
+
+
+```{r}
+final_diagnostics <- function(model) {
+  old <- par(mfrow = c(1, 2), mar = c(4,4,2,1))
+  on.exit(par(old))
+  r <- residuals(model, type = "normalized")
+  plot(fitted(model), r, pch = 19, col = "gray40", xlab = "Fitted values (ms)", ylab = "Normalized residuals", main = "Residuals vs fitted")
+  abline(h = 0, col = "red", lty = 2)
+  qqnorm(r, pch = 19, col = "gray40", main = "Normal Q-Q")
+  qqline(r, col = "red", lty = 2)
+}
+final_diagnostics(m_final)
+pdf("report_figures/model2_diagnostics.pdf", width = 7, height = 3.5)
+final_diagnostics(m_final)
+dev.off()
+```
+
+
+## Robust sensitivity analysis
+
+The robust model uses the same mean structure and sample but cannot reproduce varPower. Compare also an unweighted conventional LMM to distinguish changes due to weighting from robust estimation.
+
+
+```{r}
+library(robustlmm)
+m_robust <- rlmer(update(formula(m_final), . ~ . + (1 | Id)), data = df_full)
+m_unweighted_final <- update(m_final, weights = NULL)
+summary(m_robust)
+knitr::kable(data.frame(Parameter = names(fixef(m_final)),
+  Weighted_ML = unname(fixef(m_final)),
+  Unweighted_ML = unname(fixef(m_unweighted_final)[names(fixef(m_final))]),
+  Robust = unname(lme4::fixef(m_robust)[names(fixef(m_final))])), digits = 4)
+```
+
+
+## Participant-level bootstrap
+
+Refit the actual selected formula using ML. Record failed fits rather than silently replacing them. Inference is conditional on the selected specification.
+
+
+```{r}
+set.seed(490)
+boot_data2 <- getData(m_final)
+ids2 <- unique(as.character(boot_data2$Id))
+original2 <- fixef(m_final)
+boot_results2 <- matrix(NA_real_, nrow = length(original2), ncol = B,
+                        dimnames = list(names(original2), NULL))
+failures2 <- character(B)
+for (b in seq_len(B)) {
+  sampled_ids <- sample(ids2, length(ids2), replace = TRUE)
+  boot_df <- bind_rows(lapply(seq_along(sampled_ids), function(k) {
+    boot_data2 |> filter(as.character(Id) == sampled_ids[k]) |> mutate(BootId = k)
+  }))
+  boot_df$BootId <- factor(boot_df$BootId)
+  fit <- tryCatch(lme(fixed = formula(m_final), random = ~1 | BootId,
+    weights = varPower(form = ~ fitted(.)), data = boot_df,
+    method = "ML", na.action = na.fail,
+    control = lmeControl(maxIter = 100, msMaxIter = 100)),
+    error = function(e) {failures2[b] <<- conditionMessage(e); NULL})
+  if (!is.null(fit)) boot_results2[, b] <- fixef(fit)[names(original2)]
+}
+successful2 <- apply(boot_results2, 2, function(x) all(is.finite(x)))
+cat("Successful fits:", sum(successful2), "/", B, "\n")
+print(table(failures2[nzchar(failures2)]))
+stopifnot(sum(successful2) > 1)
+boot_results2 <- boot_results2[, successful2, drop = FALSE]
+boot_summary2 <- data.frame(Parameter = names(original2), Estimate = unname(original2),
+  Bootstrap_SE = apply(boot_results2, 1, sd),
+  CI_lower = apply(boot_results2, 1, quantile, .025),
+  CI_upper = apply(boot_results2, 1, quantile, .975))
+knitr::kable(boot_summary2, digits = 4)
+```
+
+
+## Q3: Adjusted practice amount comparison
+
+
+
+
+```{r}
+beta_hat <- unname(original2["PracticeTimes10"])
+beta_boot <- boot_results2["PracticeTimes10", ]
+ci_model2 <- quantile(beta_boot, c(.025, .975))
+beta_centered <- beta_boot - beta_hat
+p_model2 <- (sum(abs(beta_centered) >= abs(beta_hat)) + 1) / (length(beta_boot) + 1)
+knitr::kable(data.frame(Estimate = beta_hat, CI_lower = ci_model2[1], CI_upper = ci_model2[2], p_value = p_model2, row.names = NULL), digits = 4)
+```
+
+
+# Predictive performance
+
+Five-fold participant-level CV on the same complete-case sample. Compare the original preliminary model, the previous benchmark-only reference, and the selected model. All fits use ML and predict at level 0. Selection was performed before CV, so this is exploratory and may be optimistic.
+
+
+```{r}
+set.seed(490)
+
+K <- 5
+df_cv <- df_full
+
+# Assign participants to folds
+ids <- unique(df_cv$Id)
+folds <- sample(rep(1:K, length.out = length(ids)))
+
+df_cv$fold <- folds[match(df_cv$Id, ids)]
+
+# Store predictions
+pred <- rep(NA_real_, nrow(df_cv))
+
+# Fixed-effect design matrix
+X <- model.matrix(formula(m_final), data = df_cv)
+
+for (k in 1:K) {
+
+  train <- df_cv[df_cv$fold != k, ]
+
+  fit <- lme(
+    fixed = formula(m_final),
+    random = ~ 1 | Id,
+    weights = varPower(form = ~ fitted(.)),
+    data = train,
+    method = "ML"
+  )
+
+  beta <- fixef(fit)
+
+  # Predict for held-out participants
+  pred[df_cv$fold == k] <-
+    X[df_cv$fold == k, names(beta), drop = FALSE] %*% beta
+}
+```
+
+
+# Results for the report
+
+Use the generated tables rather than previous numerical outputs. Model 1 and Model 2 estimate different contrasts and use different samples. No causal interpretation is warranted for exploratory covariate associations.
+
+
+```{r}
+stopifnot(all(is.finite(pred)))
+
+observed <- df_cv$AfterPractice
+
+cv_results <- data.frame(
+  Model = "Model 2",
+  RMSE = sqrt(mean((observed - pred)^2)),
+  MAE = mean(abs(observed - pred)),
+  Bias = mean(pred - observed)
+)
+
+knitr::kable(cv_results, digits = 3)
+
+# Export results
+readr::write_csv(
+  cv_results,
+  "report_figures/cv_results.csv"
+)
+knitr::kable(data.frame(Question = c("Q1: Overall change", "Q2: Joint session test", "Q3: Change-score contrast", "Q3: Adjusted contrast"), Estimate = c(mu_hat, NA, delta_hat, beta_hat), CI_lower = c(mu_ci[1], NA, delta_ci[1], ci_model2[1]), CI_upper = c(mu_ci[2], NA, delta_ci[2], ci_model2[2]), p_value = c(p_q1, p_q2, p_q3, p_model2)), digits = 4)
+write_csv(boot_summary2, "report_figures/model2_coefficients.csv")
+write_csv(cv_results, "report_figures/cv_results.csv")
+sessionInfo()
+```
+```{r}
+#| label: fig-combined-diagnostics
+#| fig-width: 8
+#| fig-height: 6
+#| dpi: 300
+
+r1 <- residuals(m_change, type = "normalized")
+r2 <- residuals(m_final, type = "normalized")
+
+old_par <- par(mfrow = c(2, 2),
+               mar = c(4, 4, 2.5, 1),
+               mgp = c(2.3, 0.8, 0),
+               cex.lab = 1.1,
+               cex.axis = 1,
+               cex.main = 1.1)
+
+# Model 1(b): Residuals vs Fitted
+plot(fitted(m_change), r1,
+     xlab = "Fitted values",
+     ylab = "Normalized residuals",
+     main = "Model 1(b): Residuals vs Fitted",
+     pch = 16, col = "gray40")
+
+abline(h = 0, col = "orchid", lty = 2, lwd = 2)
+
+# Model 1(b): Normal Q-Q
+qqnorm(r1,
+       main = "Model 1(b): Normal Q-Q",
+       pch = 16, col = "gray40")
+
+qqline(r1, col = "orchid", lty = 2, lwd = 2)
+
+# Model 2: Residuals vs Fitted
+plot(fitted(m_final), r2,
+     xlab = "Fitted values",
+     ylab = "Normalized residuals",
+     main = "Model 2: Residuals vs Fitted",
+     pch = 16, col = "gray40")
+
+abline(h = 0, col = "orchid", lty = 2, lwd = 2)
+
+# Model 2: Normal Q-Q
+qqnorm(r2,
+       main = "Model 2: Normal Q-Q",
+       pch = 16, col = "gray40")
+
+qqline(r2, col = "orchid", lty = 2, lwd = 2)
+
+par(old_par)
+```
