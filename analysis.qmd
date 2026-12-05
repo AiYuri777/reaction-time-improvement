@@ -1,0 +1,1148 @@
+---
+title: "Reaction-Time — Analysis"
+format:
+  html:
+    toc: true
+    code-fold: true
+    code-tools: true
+execute:
+  warning: false
+  message: false
+---
+
+# Research Question
+Research question: Does practice improve reaction time?
+
+We consider three parts:
+
+1. Is reaction time generally lower after practice?
+2. Is the improvement consistent across the four sessions?
+3. Is there a difference in reaction-time improvement between participants who complete 5 and 10 practice trials?
+
+Since each participant was measured four times, observations from the same participant may be correlated. We therefore begin with a linear mixed-effects
+model containing a participant-specific random intercept.
+
+We use two main modeling approaches to address different aspects of our study.
+
+Model 1 uses the change in reaction time as the response variable.
+We consider two specifications: an intercept-only model (Model 1a)
+to assess overall improvement after practice, and a model including
+session and practice amount (Model 1b) to investigate differences
+in improvement across sessions and between practice groups.
+
+Model 2 uses post-practice reaction time as the response variable,
+adjusting for baseline reaction time and other predictors. This
+allows us to account for the nonlinear relationship between baseline
+and post-practice reaction time when comparing the two practice
+conditions and developing a prediction model.
+
+All model specifications include participant-level random intercepts
+to account for repeated measurements.
+
+```{r}
+library(tidyverse)
+library(lme4)
+library(nlme)
+
+df <- read_csv("rt_analysis.csv", show_col_types = FALSE) |>
+  mutate(
+    PracticeTimes = if_else(Id == 15, 5, PracticeTimes)
+  ) |>
+  filter(
+    !is.na(RT_change),
+    !is.na(PracticeTimes),
+    !is.na(Session),
+    !is.na(Id)
+  ) |>
+  mutate(
+    Id = factor(Id),
+    PracticeTimes = factor(PracticeTimes, levels = c(5, 10)),
+    Session = factor(
+      as.character(Session),
+      levels = c("1.1", "1.2", "2.1", "2.2")
+    ),
+    Day = factor(sub("\\..*$", "", as.character(Session))),
+    TimeOfDay = factor(
+      if_else(
+        grepl("\\.1$", as.character(Session)),
+        "Morning", "Evening"
+      ),
+      levels = c("Morning", "Evening")
+    )
+  )
+
+head(df)
+```
+
+# Preliminary Linear Mixed-Effects Model
+We will fit 2 different models to answer our research question. 
+
+## Model 1
+For the first model, we want to keep it as simple as possible and only look at the change before and after practice. We use the change in reaction time as response variable, and assume:
+$$C_{ij}=AfterPractice_{ij}-Benchmark_{ij}=\beta_0+\gamma_j+\delta P_i+b_i+\epsilon_{ij}$$
+where:
+
+- $C_{ij}$ is the change in reaction time for participant $i$ in session $j$. A negative value indicates an improvement in reaction time.
+- $\beta_0$ is the expected change in reaction time for the 5-trial group in the reference session (Session 1.1).
+- $\gamma_j$ is the fixed effect of session $j$, representing the difference in expected reaction time change relative to Session 1.1, with $\gamma_{1.1}=0$.
+- $P_i=I(\text{PracticeTimes}_i=10)$ is a binary indicator equal to 1 for participants in the 10-trial group and 0 for those in the 5-trial group.
+- $\delta$ is the fixed effect of practice amount, representing the difference in expected RT change between the 10-trial and 5-trial groups, holding session constant.
+- $b_i$ is the random intercept for participant $i$, accounting for differences in average reaction time change between participants.
+- $\epsilon_{ij}$ is the residual error for participant $i$ in session $j$.
+
+
+We assume that
+$$b_i \overset{iid}{\sim} N(0,\sigma_b^2),\qquad\epsilon_{ij} \overset{iid}{\sim} N(0,\sigma^2),$$
+
+
+```{r}
+library(nlme)
+
+m_change <- nlme::lme(
+  fixed = RT_change ~ Session + PracticeTimes,
+  random = ~ 1 | Id,
+  data = df,
+  method = "REML"
+)
+```
+
+
+## Model 2
+In this model, we want to find the best model explaining after-practice reaction time. So the response variable is :
+$$Y_{ij} = \text{AfterPractice}_{ij}$$
+
+To answer our research questions, we include practice amount and temporal covariates in our model. Based on our previous EDA, we also include baseline reaction time (Benchmark), since participants' initial performance may influence their post-practice reaction time.
+
+Our preliminary model is
+
+$$Y_{ij}= \beta_0+ \beta_1 \text{Benchmark}_{ij}+ \beta_2 P_i+ \beta_3 D_{ij}+ \beta_4 T_{ij}+ b_i + \varepsilon_{ij}$$
+
+where:
+- $Y_{ij}$ is the post-practice reaction time for participant $i$ at measurement $j$.
+- $\text{Benchmark}_{ij}$ is the pre-practice reaction time.
+- $P_i = I(\text{PracticeTimes}_i = 10)$ indicates whether participant $i$ completed 10 practice trials rather than 5.
+- $D_{ij} = I(\text{Day}_{ij} = 2)$ indicates whether the measurement was taken on Day 2 rather than Day 1.
+- $T_{ij} = I(\text{TimeOfDay}_{ij} = \text{Evening})$ indicates whether the measurement was taken in the evening rather than the morning.
+- $\beta_0$ is the expected post-practice reaction time for the reference group when Benchmark is zero.
+- $\beta_1$ represents the association between baseline and post-practice reaction time.
+- $\beta_2$ represents the adjusted difference between 10 and 5 practice trials.
+- $\beta_3$ represents the adjusted difference between Day 2 and Day 1.
+- $\beta_4$ represents the adjusted difference between evening and morning measurements.
+- $b_i$ is the participant-specific random intercept.
+- $\varepsilon_{ij}$ is the residual error.
+
+We assume
+
+$$
+b_i \overset{iid}{\sim} N(0,\tau^2),
+\qquad
+\varepsilon_{ij} \overset{iid}{\sim} N(0,\sigma^2),
+$$
+
+with the random intercepts and residual errors mutually independent.
+
+
+```{r}
+m0 <- lmer(
+  AfterPractice ~ Benchmark + PracticeTimes +
+    Session + (1 | Id),
+  data = df,
+  REML = TRUE
+)
+
+summary(m0)
+VarCorr(m0)
+```
+
+# Model Assumptions for Model 1
+## Normality of Residuals
+```{r}
+res <- resid(m_change, type = "normalized")
+
+qqnorm(
+  res,
+  main = "Normal Q-Q Plot of Normalized Residuals"
+)
+qqline(res, col = "red", lwd = 2)
+
+```
+Very heavy-tailed, possible left-skewness
+
+## Constant Variance
+```{r}
+plot(
+  fitted(m_change),
+  resid(m_change, type = "normalized"),
+  xlab = "Fitted RT Change (ms)",
+  ylab = "Normalized Residuals",
+  main = "Residuals vs Fitted"
+)
+abline(h = 0, col = "red", lty = 2)
+
+boxplot(
+  resid(m_change, type = "normalized") ~ df$Session,
+  xlab = "Session",
+  ylab = "Normalized Residuals",
+  main = "Residuals by Session"
+)
+```
+
+## Random Component Normality
+```{r}
+re <- ranef(m_change)[, 1]
+
+qqnorm(
+  re,
+  main = "Normal Q-Q Plot of Random Intercepts"
+)
+qqline(re, col = "red", lwd = 2)
+```
+
+## Within Participant Residual
+```{r}
+plot(
+  m_change,
+  resid(., type = "normalized") ~
+    as.numeric(Session) | Id,
+  abline = 0
+)
+```
+
+
+# Bootstrap
+
+## Method
+
+Bootstrap estimates uncertainty from the variation in our observed participants, rather than relying entirely on the normal-distribution assumptions of the mixed-effects model. We therefore use a participant-level cluster bootstrap for statistical inference. By resampling participants rather than individual observations, this approach preserves the repeated-measures structure and reduces reliance on the normality assumptions of the mixed-effects model.
+
+For each bootstrap sample, we randomly sample participants with replacement and retain all four observations from each selected participant. If a participant is selected more than once, each copy is assigned a new cluster ID to preserve the random-effects structure.
+
+We then refit the updated Model 1:
+
+$$C_{ij}=\beta_0^*+\gamma_j^*+\delta^*P_i+b_i^*+\epsilon_{ij}^*.$$
+We repeat this process 5000 times to obtain bootstrap distributions of the parameters of interest.
+
+### Overall Mean Change
+
+We first investigate whether reaction time generally decreases after practice. Define the overall mean change across sessions and practice groups as
+
+$$\mu=\beta_0+\frac{\gamma_{1.2}+\gamma_{2.1}+\gamma_{2.2}}{4}+\delta\bar P$$
+where Session 1.1 is the reference, and $\bar P$ is the proportion of participants in the 10-trial group in the original sample.
+
+This definition gives equal weight to the four sessions and weights the two practice groups according to their proportions in the sample.We want to test
+$$H_0:\mu=0\qquad H_1:\mu<0$$
+For each bootstrap sample, we calculate
+$$\hat{\mu}^*=\hat{\beta}_0^*+\frac{\hat{\gamma}_{1.2}^*+\hat{\gamma}_{2.1}^*+\hat{\gamma}_{2.2}^*}{4}+\hat{\delta}^*\bar P$$
+
+Repeating this process gives $\hat{\mu}^{*(1)},\hat{\mu}^{*(2)},\ldots,\hat{\mu}^{*(B)}$.
+
+We use this bootstrap distribution to construct a 95% percentile confidence interval for the overall mean change. We also use a bootstrap test centered under the null hypothesis to assess whether the average change is significantly negative.
+
+Since $C_{ij}$ is defined as the after-practice reaction time minus the benchmark reaction time, a negative value of $\mu$ indicates an improvement in reaction time.
+
+### Session Effects
+
+We also want to determine whether the mean change in reaction time differs across the four sessions, after accounting for practice amount.
+
+The hypotheses are
+
+$$
+H_0:\gamma_{1.2}=\gamma_{2.1}=\gamma_{2.2}=0
+$$
+
+$$
+H_1:\text{At least one session effect is nonzero}.
+$$
+
+For each bootstrap sample, we refit Model 1 and obtain the estimated session effects
+
+$$
+\hat{\boldsymbol{\gamma}}^*
+=
+\begin{pmatrix}
+\hat{\gamma}_{1.2}^*\\
+\hat{\gamma}_{2.1}^*\\
+\hat{\gamma}_{2.2}^*
+\end{pmatrix}.
+$$
+
+Repeating this process gives bootstrap distributions for the three session effects. We use these distributions to construct 95% percentile confidence intervals for differences in mean reaction-time change between sessions, holding practice amount constant.
+
+To test the overall session effect, we use a joint bootstrap Wald-type test. We calculate the observed Wald statistic using the estimated session effects and their bootstrap covariance matrix. We then center the bootstrap estimates under the null hypothesis and calculate the corresponding Wald statistics for each bootstrap sample.
+
+The bootstrap $p$-value is the proportion of centered bootstrap Wald statistics that are at least as large as the observed statistic.
+
+This assesses whether the three session effects are jointly different from zero, rather than testing each coefficient separately.
+
+### Practice Amount Effect
+
+Finally, we investigate whether completing 10 practice trials leads to a different improvement in reaction time compared with completing 5 trials, after accounting for session.
+
+In Model 1, $\delta$ represents the difference in expected reaction-time change between the 10-trial and 5-trial groups. Since a more negative change indicates greater improvement, a negative value of $\delta$ suggests that the 10-trial group improves more.
+
+We test
+$$H_0:\delta=0\qquad H_1:\delta\neq 0$$
+For each bootstrap sample, we obtain the estimated practice effect $\hat{\delta}^*$ from the refitted model. Repeating this process gives the bootstrap distribution
+$$\hat{\delta}^{*(1)},\hat{\delta}^{*(2)},\ldots,\hat{\delta}^{*(B)}$$
+
+For the two-sided hypothesis test, we center the bootstrap estimates around the original estimate:
+$$\hat{\delta}_{0}^{*(b)}=\hat{\delta}^{*(b)}-\hat{\delta}.$$
+
+The approximate bootstrap $p$-value is calculated as
+$$p=\frac{1+\sum_{b=1}^{B}I\left(|\hat{\delta}_{0}^{*(b)}|\geq|\hat{\delta}|\right)}{B+1}$$
+
+If the confidence interval excludes zero and the $p$-value is below 0.05, we have evidence that the average change in reaction time differs between the two practice groups, after accounting for session.
+
+Otherwise, we do not have sufficient evidence to conclude that the two practice amounts lead to different improvements.
+
+
+## Implemention
+```{r}
+library(nlme)
+library(dplyr)
+
+set.seed(490)
+
+B <- 5000
+
+boot_data <- getData(m_change)
+ids <- unique(as.character(boot_data$Id))
+
+practice_by_id <- boot_data |>
+  distinct(Id, PracticeTimes)
+
+p10 <- mean(as.character(practice_by_id$PracticeTimes) == "10")
+
+get_estimates <- function(model) {
+  b <- fixef(model)
+
+  mu <- b["(Intercept)"] +
+    (b["Session1.2"] +
+     b["Session2.1"] +
+     b["Session2.2"]) / 4 +
+    b["PracticeTimes10"] * p10
+
+  c(
+    mu = unname(mu),
+    gamma_12 = unname(b["Session1.2"]),
+    gamma_21 = unname(b["Session2.1"]),
+    gamma_22 = unname(b["Session2.2"]),
+    delta = unname(b["PracticeTimes10"])
+  )
+}
+
+original <- get_estimates(m_change)
+
+boot_results <- replicate(B, {
+
+  sampled_ids <- sample(
+    ids, length(ids), replace = TRUE
+  )
+
+  boot_df <- bind_rows(
+    lapply(seq_along(sampled_ids), function(k) {
+      boot_data |>
+        filter(as.character(Id) == sampled_ids[k]) |>
+        mutate(BootId = k)
+    })
+  )
+
+  boot_df$BootId <- factor(boot_df$BootId)
+  boot_df$Session <- factor(
+    boot_df$Session,
+    levels = levels(boot_data$Session)
+  )
+  boot_df$PracticeTimes <- factor(
+    boot_df$PracticeTimes,
+    levels = levels(boot_data$PracticeTimes)
+  )
+
+  fit <- tryCatch(
+    lme(
+      fixed = RT_change ~ Session + PracticeTimes,
+      random = ~ 1 | BootId,
+      data = boot_df,
+      method = "REML",
+      control = lmeControl(
+        maxIter = 100,
+        msMaxIter = 100
+      )
+    ),
+    error = function(e) NULL
+  )
+
+  if (is.null(fit)) {
+    setNames(rep(NA_real_, 5), names(original))
+  } else {
+    get_estimates(fit)
+  }
+})
+
+rownames(boot_results) <- names(original)
+
+cat(
+  "Successful fits:",
+  sum(complete.cases(t(boot_results))),
+  "/", B, "\n"
+)
+
+original
+```
+
+```{r}
+for (parameter in rownames(boot_results)) {
+
+  values <- boot_results[parameter, ]
+  values <- values[is.finite(values)]
+
+  hist(
+    values,
+    breaks = 40,
+    main = paste("Bootstrap:", parameter),
+    xlab = "Estimated effect"
+  )
+
+  abline(
+    v = original[parameter],
+    col = "red",
+    lwd = 2
+  )
+}
+```
+
+## Results and Statistical Inference
+CI and HT
+```{r}
+mu_boot <- boot_results["mu", ]
+mu_boot <- mu_boot[is.finite(mu_boot)]
+
+mu_hat <- unname(original["mu"])
+
+# 95% CI
+mu_ci <- quantile(
+  mu_boot,
+  probs = c(0.025, 0.975)
+)
+
+# Centered bootstrap test for H1: mu < 0
+mu_null <- mu_boot - mu_hat
+
+p_q1 <- (
+  sum(mu_null <= mu_hat) + 1
+) / (length(mu_null) + 1)
+
+data.frame(
+  Estimate = mu_hat,
+  CI_lower = unname(mu_ci[1]),
+  CI_upper = unname(mu_ci[2]),
+  p_one_sided = p_q1
+)
+```
+We tested $H_0:\mu=0,\qquad H_1:\mu<0$. The estimated overall mean change in reaction time was −28.9 ms, with a 95% participant-level bootstrap confidence interval of (−39.49, −19.14) ms. The one-sided bootstrap test gave a p-value of approximately 0.0002 => strong evidence that reaction time was lower after practice. On average, participants responded approximately 28.89 ms faster after completing the practice trials.
+
+
+CI for session effect
+```{r}
+gamma_boot <- t(boot_results[
+  c("gamma_12", "gamma_21", "gamma_22"),
+  ,
+  drop = FALSE
+])
+
+gamma_boot <- gamma_boot[
+  complete.cases(gamma_boot), ,
+  drop = FALSE
+]
+
+gamma_ci <- apply(
+  gamma_boot,
+  2,
+  quantile,
+  probs = c(0.025, 0.975)
+)
+
+gamma_hat <- unname(original[2:4])
+
+V_boot <- cov(gamma_boot)
+V_inv <- solve(V_boot)
+
+# Observed joint Wald statistic
+W_obs <- drop(
+  t(gamma_hat) %*% V_inv %*% gamma_hat
+)
+
+# Center bootstrap estimates under H0
+gamma_centered <- sweep(
+  gamma_boot, 2, gamma_hat, "-"
+)
+
+W_boot <- apply(
+  gamma_centered, 1,
+  function(g) {
+    drop(t(g) %*% V_inv %*% g)
+  }
+)
+
+p_q3 <- (
+  sum(W_boot >= W_obs) + 1
+) / (length(W_boot) + 1)
+
+p_q3
+data.frame(
+  Effect = names(original)[2:4],
+  Estimate = unname(original[2:4]),
+  CI_lower = gamma_ci[1, ],
+  CI_upper = gamma_ci[2, ]
+)
+```
+At the 5% significance level, this is slightly above 0.05. So we do not reject the null hypothesis that mean reaction-time change is the same across the four sessions.
+
+However, the result is close to the significance threshold, so we should not interpret it as strong evidence that the sessions are identical.
+
+```{r}
+delta_boot <- boot_results["delta", ]
+delta_boot <- delta_boot[is.finite(delta_boot)]
+delta_hat <- unname(original["delta"])
+
+delta_ci <- quantile(
+  delta_boot,
+  probs = c(0.025, 0.975)
+)
+
+delta_null <- delta_boot - delta_hat
+
+p_delta <- (
+  sum(abs(delta_null) >= abs(delta_hat)) + 1
+) / (length(delta_null) + 1)
+
+data.frame(
+  Estimate = delta_hat,
+  CI_lower = unname(delta_ci[1]),
+  CI_upper = unname(delta_ci[2]),
+  p_two_sided = p_delta
+)
+```
+We do not find sufficient evidence that completing 10 practice trials produces a different outcome from completing 5 trials.
+
+# Diagnostics for Model 2
+```{r}
+m0_dia <- data.frame(
+  fitted = fitted(m0),
+  residual = resid(m0),
+  standardized_residual = resid(m0) / sigma(m0),
+  Benchmark = df$Benchmark
+)
+
+ggplot(m0_dia, aes(x = fitted, y = residual)) +
+  geom_point(alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Residuals vs Fitted Values",
+    x = "Fitted post-practice RT (ms)",
+    y = "Residual (ms)"
+  ) 
+```
+Residuals appear more dispersed at higher fitted values. Possible curvature may indicate non-linearity
+
+## Q-Q plot
+```{r}
+ggplot(m0_dia, aes(sample = standardized_residual)) +
+  stat_qq() +
+  stat_qq_line() +
+  labs(
+    title = "Normal Q-Q Plot of Standardized Residuals"
+  )
+```
+Most obs are reasonable, but there are some departures in the tails. 
+
+## Linearity Assumption for Benchmark
+```{r}
+ggplot(m0_dia, aes(x = Benchmark, y = residual)) +
+  geom_point(alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Residuals vs Baseline Reaction Time",
+    x = "Baseline RT (ms)",
+    y = "Residual (ms)"
+  ) +
+  theme_minimal()
+```
+The residuals-vs-baseline plot shows some curvature => the relationship between baseline and after practice reaction time may be non-linear. Residuals tend to be positive at moderately high baseline values and negative at the highest baseline values. However, the latter pattern may be influenced by a small number of extreme observations.
+
+We therefore consider a log transformation of baseline reaction time as an alternative specification and compare the two models using AIC.
+
+```{r}
+m0_linear <- update(m0, REML = FALSE)
+
+m0_log <- lmer(
+  AfterPractice ~ log(Benchmark) +
+    PracticeTimes + Session + (1 | Id),
+  data = df,
+  REML = FALSE
+)
+
+m0_log_quad <- update(
+  m0_log,
+  formula. = . ~ . + I(log(Benchmark)^2)
+)
+
+anova(m0_linear, m0_log)
+anova(m0_log, m0_log_quad)
+```
+```{r}
+m_dia <- data.frame(
+  Benchmark = df$Benchmark,
+  Log = resid(m0_log),
+  LogQuad = resid(m0_log_quad)
+)
+
+ggplot(m_dia, aes(x = Benchmark)) +
+  geom_point(aes(y = Log), alpha = 0.5, color = "grey60") +
+  geom_smooth(aes(y = Log), method = "loess",
+              se = FALSE, color = "red") +
+  geom_smooth(aes(y = LogQuad), method = "loess",
+              se = FALSE, color = "blue") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Residual Curvature: Log vs Log-Quadratic Model",
+    x = "Baseline RT (ms)",
+    y = "Residual (ms)"
+  )
+```
+
+## Time of the Day or Session
+```{r}
+m_time_session <- m0_log_quad
+
+m_time_day <- lmer(
+  AfterPractice ~ log(Benchmark) +
+    I(log(Benchmark)^2) +
+    PracticeTimes + Day + TimeOfDay + (1 | Id),
+  data = df,
+  REML = FALSE
+)
+
+anova(m_time_day, m_time_session)
+```
+Retain Day and TimeOfDay as a simpler representation of the temporal effects
+
+Our adjusted preliminary model is:
+$$
+Y_{ij}
+= \beta_0
++ \beta_1 \log(B_{ij})
++ \beta_2 [\log(B_{ij})]^2
++ \beta_3 P_i
++ \beta_4 D_{ij}
++ \beta_5 T_{ij}
++ b_i
++ \varepsilon_{ij}
+$$
+
+## Constant Variance
+```{r}
+m_time_day_dia <- data.frame(
+  fitted = fitted(m_time_day),
+  residual = resid(m_time_day),
+  standardized_residual = resid(m_time_day) / sigma(m_time_day)
+)
+
+ggplot(
+  m_time_day_dia,
+  aes(x = fitted, y = sqrt(abs(standardized_residual)))
+) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "Scale-Location Plot",
+    x = "Fitted post-practice RT (ms)",
+    y = "sqrt(|Standardized residual|)"
+  )
+```
+Variance increase with fitted after-practice reation time
+
+We may use power variance:
+$$
+\operatorname{Var}(\varepsilon_{ij}\mid b_i)
+=\sigma^2|\mu_{ij}|^{2\delta}.
+$$
+```{r}
+m_unweighted <- nlme::lme(
+  fixed = AfterPractice ~ log(Benchmark) +
+    I(log(Benchmark)^2) +
+    PracticeTimes + Day + TimeOfDay,
+  random = ~ 1 | Id,
+  data = df,
+  method = "ML"
+)
+
+m_weighted <- update(
+  m_unweighted,
+  weights = nlme::varPower(form = ~ fitted(.))
+)
+
+anova(m_unweighted, m_weighted)
+```
+
+```{r}
+m_weighted_dia <- data.frame(
+  fitted = fitted(m_weighted),
+  residual = resid(m_weighted, type = "pearson")
+)
+
+ggplot(m_weighted_dia, aes(x = fitted, y = residual)) +
+  geom_point(alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Residuals vs Fitted Values (Weighted Model)",
+    x = "Fitted Values (ms)",
+    y = "Pearson Residuals"
+  )
+
+
+```
+```{r}
+qqnorm(
+  resid(m_weighted, type = "pearson"),
+  main = "Normal Q-Q Plot of Weighted Residuals"
+)
+
+qqline(
+  resid(m_weighted, type = "pearson")
+)
+```
+
+## Random Component Normality
+```{r}
+random_effects <- ranef(m_weighted)
+
+qqnorm(
+  random_effects[, 1],
+  main = "Normal Q-Q Plot of Random Intercepts"
+)
+
+qqline(random_effects[, 1])
+```
+Most points follow the reference line reasonably well, with some deviations in both tails.
+
+However, notice the scale of the vertical axis: the estimated random intercepts are only around $10^{-5}$ => no in-between variation?
+```{r}
+VarCorr(m_weighted)
+coef(
+  m_weighted$modelStruct$varStruct,
+  unconstrained = FALSE
+)
+```
+
+# Model Selection
+## Main Model Selection
+(Backward)
+```{r}
+library(nlme)
+library(dplyr)
+library(tidyr)
+
+candidate_vars <- c(
+  "Id", "AfterPractice", "Benchmark",
+  "PracticeTimes", "Day", "TimeOfDay",
+  "SleepHours", "RecentCaff", "LastMeal",
+  "Device", "VideoGame", "Sports",
+  "Gender", "Height"
+)
+
+df_full <- df |>
+  tidyr::drop_na(all_of(candidate_vars)) |>
+  droplevels()
+
+m_full <- nlme::lme(
+  fixed = AfterPractice ~ log(Benchmark) +
+    I(log(Benchmark)^2) +
+    PracticeTimes + Day + TimeOfDay +
+    SleepHours + RecentCaff + LastMeal +
+    Device + VideoGame + Sports +
+    Gender + Height,
+  random = ~ 1 | Id,
+  weights = nlme::varPower(form = ~ fitted(.)),
+  data = df_full,
+  method = "ML",
+  na.action = na.fail
+)
+
+round(summary(m_full)$tTable, 4)
+```
+```{r}
+printCoefmat(
+  as.matrix(anova(m_full, type = "marginal")),
+  P.values = TRUE,
+  has.Pvalue = TRUE,
+  signif.stars = TRUE
+)
+```
+From the result, only very few covariates show a statistical significant result. (Note that we will always keep PracticeTimes as it is crucial to our research question). We will start to remove the one with greatest p-value - height.
+
+```{r}
+remove_cov <- function(model, covariate) {
+
+  reduced_model <- update(
+    model,
+    fixed. = as.formula(paste(". ~ . -", covariate))
+  )
+
+  cat("\nRemoved:", covariate, "\n\n")
+  comparison <- as.data.frame(anova(reduced_model, model))
+  print(
+    comparison[, c("df", "AIC", "BIC", "L.Ratio", "p-value")],
+    na.print = "",
+    digits = 4
+  )
+
+  cat("\nMarginal F-tests for reduced model:\n")
+  printCoefmat(
+  as.matrix(anova(reduced_model, type = "marginal")),
+  P.values = TRUE,
+  has.Pvalue = TRUE,
+  signif.stars = TRUE
+  )
+
+  return(reduced_model)
+}
+
+m_no_height <- remove_cov(
+  m_full,
+  "Height"
+)
+```
+All of LRT p-val, AIC, BIC show we should remove Day. Next is Day.
+```{r}
+m_no_day <- remove_cov(
+  m_no_height,
+  "Day"
+)
+```
+
+```{r}
+m_no_sleep <- remove_cov(
+  m_no_day,
+  "SleepHours"
+)
+```
+
+```{r}
+m_no_sports <- remove_cov(
+  m_no_sleep,
+  "Sports"
+)
+```
+
+```{r}
+m_no_meal <- remove_cov(
+  m_no_sports,
+  "LastMeal"
+)
+```
+
+```{r}
+m_no_time <- remove_cov(
+  m_no_meal,
+  "TimeOfDay"
+)
+```
+
+```{r}
+m_no_device <- remove_cov(
+  m_no_time,
+  "Device"
+)
+```
+
+```{r}
+m_no_gender <- remove_cov(
+  m_no_device,
+  "Gender"
+)
+```
+
+```{r}
+m_no_caff <- remove_cov(
+  m_no_gender,
+  "RecentCaff"
+)
+```
+We stopped backward selection at this stage because removing `RecentCaff` slightly increased AIC (942.2 to 944.1) and significantly worsened model fit according to the likelihood-ratio test (LRT = 3.874, p = 0.049). Although BIC slightly favored the reduced model, we retained `RecentCaff` and proceeded with the model containing `log(Benchmark)`, `PracticeTimes`, `VideoGame`, `Gender`, and `RecentCaff`.
+
+We finish the process of selecting our main model.
+$$\text{AfterPractice}_{ij}= \beta_0+\beta_1 \log(\text{Benchmark}_{ij})+\beta_2\log(\text{Benchmark}_{ij})^2+\beta_3 \text{PracticeTimes}_{ij}++\beta_4\text{RecentCaff}_{ij}+\boldsymbol{\beta}_5^\top\text{VideoGame}_i+b_{0i} + \varepsilon_{ij}$$
+```{r}
+m_main <- m_no_gender
+m_main
+```
+
+
+## Interaction Terms
+```{r}
+m_interaction_videogame <- update(m_main, . ~ . + PracticeTimes:VideoGame)
+suppressMessages(anova(m_main, m_interaction_videogame))
+```
+
+```{r}
+m_interaction_gender <- update(m_main, . ~ . + PracticeTimes:Gender)
+suppressMessages(anova(m_main, m_interaction_gender))
+```
+
+```{r}
+m_interaction_baseline <- update(m_main, . ~ . + PracticeTimes:log(Benchmark))
+suppressMessages(anova(m_main, m_interaction_baseline))
+
+m_final <- m_main
+```
+
+No interaction term needed
+
+
+## Diagnostics
+```{r}
+m_main_dia <- data.frame(
+  fitted = fitted(m_main),
+  residual = resid(m_main, type = "pearson")
+)
+
+ggplot(m_main_dia, aes(x = fitted, y = residual)) +
+  geom_point(alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Residuals vs Fitted Values (Selected Model)",
+    x = "Fitted Values (ms)",
+    y = "Pearson Residuals"
+  )
+
+qqnorm(resid(m_main, type = "normalized"))
+qqline(resid(m_main, type = "normalized"))
+```
+```{r}
+library(robustlmm)
+
+m_robust <- rlmer(
+  AfterPractice ~
+    log(Benchmark) +
+    I(log(Benchmark)^2) +
+    PracticeTimes +
+    RecentCaff +
+    VideoGame +
+    (1 | Id),
+  data = df_full
+)
+
+summary(m_robust)
+```
+
+# Results for Model 2
+## Hypothesis Test
+We are mainly interested in the coefficient for PracticeTimes10. We want to test:
+$$H_0:\beta_3=0 \quad H_1:\beta_3\ne 0$$
+Since the residual diagnostics showed departures from normality in both tails, we use a nonparametric cluster bootstrap to obtain a confidence interval and an approximate $p$-value for the practice effect.
+
+We resample participants rather than individual observations to preserve the dependence among repeated measurements from the same participant. In each bootstrap replication, 26 participants are sampled with replacement, and all observations from each selected participant are retained. Repeated copies of the same participant are assigned new cluster IDs.
+
+We then refit the selected model, including the same fixed effects, participant-level random intercept, and power variance structure, and record the estimated practice coefficient $\hat{\beta}_{\mathrm{practice}}^*$. This procedure is repeated $B=5000$ times.
+
+The bootstrap provides an alternative assessment of uncertainty that relies less on the normality assumption. However, it does not correct potential model misspecification or account for uncertainty introduced during model selection. In addition, inference remains approximate because only 26 participant clusters are available.
+
+```{r}
+set.seed(490)
+B <- 5000
+
+# Data used in the selected model
+boot_data <- getData(m_final)
+
+# Original coefficient
+beta_hat <- unname(fixef(m_final)["PracticeTimes10"])
+
+# Participant IDs
+ids <- unique(as.character(boot_data$Id))
+n_ids <- length(ids)
+
+# Store bootstrap estimates
+beta_boot <- rep(NA_real_, B)
+
+# Store reasons for failed fits
+failures <- character(B)
+
+for (b in seq_len(B)) {
+
+  sampled_ids <- sample(ids, n_ids, replace = TRUE)
+
+  # Resample entire participant clusters
+  boot_df <- bind_rows(
+    lapply(seq_along(sampled_ids), function(k) {
+
+      temp <- boot_data[
+        as.character(boot_data$Id) == sampled_ids[k],
+        ,
+        drop = FALSE
+      ]
+
+      temp$BootId <- k
+      temp
+    })
+  )
+
+  boot_df$BootId <- factor(boot_df$BootId)
+
+  # Preserve original categorical levels
+  for (v in names(boot_data)) {
+    if (is.factor(boot_data[[v]])) {
+      boot_df[[v]] <- factor(
+        boot_df[[v]],
+        levels = levels(boot_data[[v]])
+      )
+    }
+  }
+
+  # Refit the selected weighted mixed model
+  fit <- tryCatch(
+    lme(
+      fixed = AfterPractice ~
+        log(Benchmark) +
+        I(log(Benchmark)^2) +
+        PracticeTimes +
+        RecentCaff +
+        VideoGame,
+      random = ~ 1 | BootId,
+      weights = varPower(form = ~ fitted(.)),
+      data = boot_df,
+      method = "REML",
+      na.action = na.fail
+    ),
+    error = function(e) {
+      failures[b] <<- conditionMessage(e)
+      NULL
+    }
+  )
+
+  if (!is.null(fit)) {
+    beta_boot[b] <- unname(
+      fixef(fit)["PracticeTimes10"]
+    )
+  }
+}
+
+# Retain successful estimates
+beta_boot <- beta_boot[is.finite(beta_boot)]
+
+cat("Successful fits:", length(beta_boot), "/", B, "\n")
+cat("Failed fits:", B - length(beta_boot), "\n")
+
+# Check failure reasons, if any
+table(failures[nzchar(failures)])
+
+```
+```{r}
+# 95% percentile bootstrap confidence interval
+ci_q2 <- quantile(beta_boot, c(0.025, 0.975))[a]
+beta_centered <- beta_boot - beta_hat
+
+# Two-sided bootstrap p-value
+p_q2 <- (
+  sum(abs(beta_centered) >= abs(beta_hat)) + 1
+) / (length(beta_centered) + 1)
+
+cat("estimate:", beta_hat, "\n")
+cat("95% bootstrap CI:", ci_q2, "\n")
+cat("Bootstrap p-value:", p_q2, "\n")
+```
+The estimated coefficient of −5.02 ms suggests that, after adjusting for baseline reaction time and other predictors, completing 10 practice trials is associated with a post-practice reaction time approximately 5.02 ms lower than completing 5 trials.
+
+However, the 95% CI includes zero and bootstrap p-value is 0.49, substantially greater than 0.05. We fail to reject the null hypothesis that the adjusted practice effect is zero.
+
+
+## CV Result
+```{r}
+set.seed(490)
+vars <- c(
+  "Id", "AfterPractice", "Benchmark",
+  "PracticeTimes", "RecentCaff", "VideoGame"
+)
+
+df_cv <- as.data.frame(nlme::getData(m_main))
+df_cv <- na.omit(df_cv[, vars])
+
+df_cv$Id <- factor(df_cv$Id)
+df_cv$PracticeTimes <- factor(df_cv$PracticeTimes)
+df_cv$RecentCaff <- factor(df_cv$RecentCaff)
+df_cv$VideoGame <- factor(df_cv$VideoGame)
+
+# Assign participants to 5 folds
+ids <- unique(df_cv$Id)
+folds <- sample(rep(1:5, length.out = length(ids)))
+df_cv$fold <- folds[match(df_cv$Id, ids)]
+
+pred_main <- rep(NA_real_, nrow(df_cv))
+pred_base <- rep(NA_real_, nrow(df_cv))
+
+for (k in 1:5) {
+
+  train <- subset(df_cv, fold != k)
+  test <- subset(df_cv, fold == k)
+
+  # Selected model
+  fit_main <- nlme::lme(
+    fixed = AfterPractice ~ log(Benchmark) +
+      I(log(Benchmark)^2) +
+      PracticeTimes + RecentCaff + VideoGame,
+    random = ~ 1 | Id,
+    weights = nlme::varPower(form = ~ fitted(.)),
+    data = train,
+    method = "ML"
+  )
+
+  # Baseline model
+  fit_base <- nlme::lme(
+    fixed = AfterPractice ~ log(Benchmark) +
+      I(log(Benchmark)^2),
+    random = ~ 1 | Id,
+    data = train,
+    method = "ML"
+  )
+
+  pred_main[df_cv$fold == k] <- predict(
+    fit_main, newdata = test, level = 0
+  )
+
+  pred_base[df_cv$fold == k] <- predict(
+    fit_base, newdata = test, level = 0
+  )
+}
+
+# Calculate CV metrics
+actual <- df_cv$AfterPractice
+
+cv_results <- data.frame(
+  Model = c("Baseline", "Selected"),
+  RMSE = c(
+    sqrt(mean((actual - pred_base)^2)),
+    sqrt(mean((actual - pred_main)^2))
+  ),
+  MAE = c(
+    mean(abs(actual - pred_base)),
+    mean(abs(actual - pred_main))
+  )
+)
+
+print(cv_results, row.names = FALSE, digits = 4)
+```
+
+# Conclusion and Discussion
+Our results suggest that practice is associated with improved reaction time, but we found limited evidence that completing more practice trials leads to greater improvement or that the amount of improvement differs across sessions.
+
+For the first research question, the average change in reaction time was estimated to be $-28.89$ ms, with a 95% bootstrap confidence interval of $(-39.49, -19.14)$ ms. This suggests that participants generally responded faster after practice. However, because we did not include a no-practice control condition, we cannot conclude that the improvement was caused entirely by practice. Other factors, such as familiarity with the task, may also have contributed.
+
+For the second research question, the baseline-adjusted mixed-effects model estimated that completing 10 practice trials was associated with a 5.02 ms lower post-practice reaction time compared with 5 trials. However, the 95% bootstrap confidence interval of $(-17.81, 14.01)$ ms included zero, and the bootstrap $p$-value was $0.4905$. Therefore, we did not find sufficient evidence that completing 10 practice trials leads to a different post-practice reaction time compared with 5 trials. This does not necessarily mean that the two practice conditions are equally effective, as the confidence interval still allows for differences in either direction.
+
+For the third research question, the overall session effect was not statistically significant at the 5% level, with a joint bootstrap $p$-value of $0.0536$. Although the estimated changes varied across sessions, we did not find sufficient evidence that the average improvement differed across the four sessions. Since the result was close to the significance threshold, this finding should be interpreted cautiously.
+
+The selected prediction model achieved an RMSE of 34.54 ms and an MAE of 24.58 ms under participant-grouped 5-fold cross-validation. These values were slightly lower than those of the baseline model, which had an RMSE of 34.76 ms and an MAE of 24.90 ms. However, the improvement was small, suggesting that the selected predictors provided limited additional predictive accuracy.
+
+Several limitations should be considered. First, the study included only 28 participants, with 26 participants available for the baseline-adjusted model. This relatively small sample may limit the precision of our estimates and our ability to detect differences between practice conditions or sessions. Second, the residual diagnostics showed departures from normality, particularly in the tails. Although we introduced a variance function to address heteroscedasticity and used participant-level bootstrap inference to reduce reliance on normal-theory assumptions, these methods do not eliminate all concerns about model assumptions. In addition, the bootstrap inference did not account for uncertainty introduced during model selection. Finally, because the prediction model was selected using the available data, its cross-validation performance may be somewhat optimistic.
+
+Overall, the results provide evidence of an improvement in reaction time following practice, but they do not establish that additional practice trials produce greater improvement or that improvement differs systematically across sessions.
+
+

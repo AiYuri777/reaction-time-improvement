@@ -1,0 +1,113 @@
+Id,PracticeTimes,Sports,VideoGame,Gender,Injured,Glasses,Prescription,Height,Session,StartTime,Device,Benchmark,AfterPractice,Notes,SleepHours,SleepHours_other,LastCaff,LastCaff_other,LastMeal,LastMeal_other,Day,TimeOfDay,RT_change,Caff_text,RecentCaff,SessionNum
+1,10,Often,Sometimes,Man,No,No,NA,173,1.1,11:00:00,Mouse,183,167,NA,7,NA,20,NA,3,NA,1,Morning,-16,NA,Not recent,1
+1,10,Often,Sometimes,Man,No,No,NA,173,1.2,20:00:00,Mouse,187,178,NA,7,NA,6,NA,2,NA,1,Evening,-9,NA,Recent,2
+1,10,Often,Sometimes,Man,No,No,NA,173,2.1,10:40:00,Mouse,177,167,NA,8.5,NA,20,NA,1,NA,2,Morning,-10,NA,Not recent,3
+1,10,Often,Sometimes,Man,No,No,NA,173,2.2,22:00:00,Mouse,192,171,NA,8.5,NA,32,NA,4,NA,2,Evening,-21,NA,Not recent,4
+2,5,Sometimes,No,Woman,No,Yes,-525,162,1.1,12:46:00,Touchpad,327,321,NA,9,NA,192,NA,2.5,NA,1,Morning,-6,NA,Not recent,1
+2,5,Sometimes,No,Woman,No,Yes,-525,162,1.2,20:32:00,Touchpad,307,289,NA,9,NA,192,NA,4,NA,1,Evening,-18,NA,Not recent,2
+2,5,Sometimes,No,Woman,No,Yes,-525,162,2.1,11:18:00,Touchpad,367,269,NA,9,NA,216,NA,19,NA,2,Morning,-98,NA,Not recent,3
+2,5,Sometimes,No,Woman,No,Yes,-525,162,2.2,20:21:00,Touchpad,254,239,NA,9,NA,216,NA,4.5,NA,2,Evening,-15,NA,Not recent,4
+3,5,No,Sometimes,Woman,No,No,NA,170,1.1,09:00:00,Mouse,259,276,NA,7,NA,22,NA,0.5,NA,1,Morning,17,NA,Not recent,1
+3,5,No,Sometimes,Woman,No,No,NA,170,1.2,23:45:00,Mouse,287,235,NA,7,NA,36.75,NA,5,NA,1,Evening,-52,NA,Not recent,2
+3,5,No,Sometimes,Woman,No,No,NA,170,2.1,09:50:00,Mouse,239,229,NA,7.68333333333333,NA,24,NA,0.833333333333333,NA,2,Morning,-10,NA,Not recent,3
+3,5,No,Sometimes,Woman,No,No,NA,170,2.2,21:30:00,Mouse,347,223,NA,7.68333333333333,NA,0.15,NA,5,NA,2,Evening,-124,NA,Recent,4
+4,5,Sometimes,Often,Man,No,No,NA,183,1.1,NA,Keyboard,290,265,None,9,NA,NA,None,0.5,NA,1,Morning,-25,none,Not recent,1
+4,5,Sometimes,Often,Man,No,No,NA,183,1.2,19:00:00,Mouse,290,270,None,9,NA,NA,None,0.5,NA,1,Evening,-20,none,Not recent,2
+4,5,Sometimes,Often,Man,No,No,NA,183,2.1,10:30:00,Mouse,274,245,None,8,NA,NA,None,0.5,NA,2,Morning,-29,none,Not recent,3
+4,5,Sometimes,Often,Man,No,No,NA,183,2.2,19:30:00,Mouse,292,261,None,8,NA,NA,None,0.5,NA,2,Evening,-31,none,Not recent,4
+5,10,Sometimes,Often,Woman,No,No,NA,168,1.1,NA,Touchscreen,273,243,I stayed up late last night.,7,NA,NA,1 month ago,14.5,NA,1,Morning,-30,1 month ago,Not recent,1
+5,10,Sometimes,Often,Woman,No,No,NA,168,1.2,NA,Touchscreen,283,280,NA,7,NA,NA,1 month ago.,4,NA,1,Evening,-3,1 month ago.,Not recent,2
+5,10,Sometimes,Often,Woman,No,No,NA,168,2.1,10:00:00,Touchscreen,259,238,NA,7.2,NA,NA,A month ago,14,NA,2,Morning,-21,a month ago,Not recent,3
+5,10,Sometimes,Often,Woman,No,No,NA,168,2.2,01:00:00,Touchscreen,265,278,NA,7.2,NA,NA,A month ago,6,NA,2,Evening,13,a month ago,Not recent,4
+6,5,Sometimes,Sometimes,Man,No,No,NA,183,1.1,NA,Mouse,211,199,NA,8,NA,240,NA,NA,last night (8 p.m),1,Morning,-12,NA,Not recent,1
+6,5,Sometimes,Sometimes,Man,No,No,NA,183,1.2,NA,Mouse,192,193,NA,8,NA,240,NA,2,NA,1,Evening,1,NA,Not recent,2
+6,5,Sometimes,Sometimes,Man,No,No,NA,183,2.1,NA,Mouse,203,208,NA,7,NA,48,NA,NA,last night (8 p.m),2,Morning,5,NA,Not recent,3
+6,5,Sometimes,Sometimes,Man,No,No,NA,183,2.2,NA,Mouse,238,207,NA,7,NA,48,NA,1,NA,2,Evening,-31,NA,Not recent,4
+7,10,No,Sometimes,Man,No,Yes,NA,179,1.1,10:40:00,Touchpad,608,315,I started a little late because I had plans until 10 AM!,7,NA,24,NA,0.333333333333333,NA,1,Morning,-293,NA,Not recent,1
+7,10,No,Sometimes,Man,No,Yes,NA,179,1.2,23:42:00,Touchpad,444,324,NA,7,NA,9,NA,3,NA,1,Evening,-120,NA,Not recent,2
+7,10,No,Sometimes,Man,No,Yes,NA,179,2.1,08:17:00,Touchpad,339,400,NA,7,NA,16,NA,13,NA,2,Morning,61,NA,Not recent,3
+7,10,No,Sometimes,Man,No,Yes,NA,179,2.2,23:45:00,Touchpad,275,273,NA,7,NA,12,NA,1,NA,2,Evening,-2,NA,Not recent,4
+8,5,Sometimes,Often,Man,No,Yes,-125,183,1.1,08:30:00,Touchpad,454,295,NA,7,NA,48,NA,15,NA,1,Morning,-159,NA,Not recent,1
+8,5,Sometimes,Often,Man,No,Yes,-125,183,1.2,23:50:00,Touchscreen,278,275,NA,7,NA,11,NA,5,NA,1,Evening,-3,NA,Not recent,2
+8,5,Sometimes,Often,Man,No,Yes,-125,183,2.1,08:30:00,Touchpad,309,296,NA,7,NA,20.5,NA,13.5,NA,2,Morning,-13,NA,Not recent,3
+8,5,Sometimes,Often,Man,No,Yes,-125,183,2.2,12:00:00,Touchpad,405,288,NA,7,NA,11,NA,4,NA,2,Evening,-117,NA,Not recent,4
+9,10,Sometimes,Often,Man,No,Yes,-500,187,1.1,08:24:00,Mouse,260,187,NA,5,NA,6,NA,14,NA,1,Morning,-73,NA,Recent,1
+9,10,Sometimes,Often,Man,No,Yes,-500,187,1.2,21:30:00,Mouse,202,184,NA,5,NA,3.5,NA,19,NA,1,Evening,-18,NA,Recent,2
+9,10,Sometimes,Often,Man,No,Yes,-500,187,2.1,08:45:00,Mouse,215,193,NA,6.5,NA,30,NA,14.5,NA,2,Morning,-22,NA,Not recent,3
+9,10,Sometimes,Often,Man,No,Yes,-500,187,2.2,21:41:00,Mouse,236,199,NA,6.5,NA,0.5,NA,0.5,NA,2,Evening,-37,NA,Recent,4
+10,5,Sometimes,Often,Man,No,Yes,-250,180.5,1.1,11:52:00,Mouse,200,151,NA,7.5,NA,37.5,NA,2,NA,1,Morning,-49,NA,Not recent,1
+10,5,Sometimes,Often,Man,No,Yes,-250,180.5,1.2,19:37:00,Mouse,212,154,NA,7.5,NA,45,NA,0.533333333333333,NA,1,Evening,-58,NA,Not recent,2
+10,5,Sometimes,Often,Man,No,Yes,-250,180.5,2.1,09:47:00,Mouse,216,160,NA,8,NA,59,NA,1.5,NA,2,Morning,-56,NA,Not recent,3
+10,5,Sometimes,Often,Man,No,Yes,-250,180.5,2.2,21:42:00,Mouse,184,167,I had some alcohol with dinner.,8,NA,71,NA,1,NA,2,Evening,-17,NA,Not recent,4
+11,5,No,Often,Man,No,Yes,-450,171,1.1,09:00:00,Mouse,246,206,NA,5.5,NA,NA,Longer than I can remember,NA,Last night,1,Morning,-40,longer than i can remember,NA,1
+11,5,No,Often,Man,No,Yes,-450,171,1.2,22:27:00,Mouse,200,190,I got a 96ms in practice!,5.5,NA,0,NA,3,NA,1,Evening,-10,NA,Recent,2
+11,5,No,Often,Man,No,Yes,-450,171,2.1,10:00:00,Mouse,221,155,NA,7,NA,10,NA,12,NA,2,Morning,-66,NA,Not recent,3
+11,5,No,Often,Man,No,Yes,-450,171,2.2,22:00:00,Mouse,175,158,NA,7,NA,7,NA,2,NA,2,Evening,-17,NA,Recent,4
+12,10,No,No,Woman,Yes,Yes,-200,165,1.1,10:48:00,Touchscreen,298,284,NA,5,NA,21,NA,21,NA,1,Morning,-14,NA,Not recent,1
+12,10,No,No,Woman,Yes,Yes,-200,165,1.2,01:17:00,Touchpad,292,235,NA,5,NA,7,NA,6,NA,1,Evening,-57,NA,Recent,2
+12,10,No,No,Woman,Yes,Yes,-200,165,2.1,10:27:00,Touchpad,296,287,NA,6,NA,16,NA,15,NA,2,Morning,-9,NA,Not recent,3
+12,10,No,No,Woman,Yes,Yes,-200,165,2.2,00:28:00,Touchpad,245,247,NA,6,NA,12,NA,5,NA,2,Evening,2,NA,Not recent,4
+13,10,Sometimes,Often,Man,No,Yes,400,173,1.1,08:17:00,Mouse,221,198,NA,7,NA,0.283333333333333,NA,0.583333333333333,NA,1,Morning,-23,NA,Recent,1
+13,10,Sometimes,Often,Man,No,Yes,400,173,1.2,23:42:00,Mouse,223,202,NA,7,NA,0.25,NA,0.0666666666666667,NA,1,Evening,-21,NA,Recent,2
+13,10,Sometimes,Often,Man,No,Yes,400,173,2.1,07:28:00,Mouse,217,196,NA,6,NA,0.0833333333333333,NA,0.25,NA,2,Morning,-21,NA,Recent,3
+13,10,Sometimes,Often,Man,No,Yes,400,173,2.2,23:51:00,Mouse,250,227,NA,6,NA,0.266666666666667,NA,0.0833333333333333,NA,2,Evening,-23,NA,Recent,4
+14,5,Often,Often,Woman,No,No,NA,155,1.1,10:00:00,Touchscreen,285.2,250,NA,7,NA,NA,more than 2 weeks,0.5,NA,1,Morning,-35.19999999999999,more than 2 weeks,Not recent,1
+14,5,Often,Often,Woman,No,No,NA,155,1.2,22:34:00,Touchscreen,246.6,228,NA,7,NA,NA,more than 2 weeks,1,NA,1,Evening,-18.599999999999994,more than 2 weeks,Not recent,2
+14,5,Often,Often,Woman,No,No,NA,155,2.1,09:41:00,Touchscreen,241.4,239,NA,7,NA,NA,more than 2 weeks,0.5,NA,2,Morning,-2.4000000000000057,more than 2 weeks,Not recent,3
+14,5,Often,Often,Woman,No,No,NA,155,2.2,21:50:00,Touchscreen,239,270,NA,7,NA,NA,more than 2 weeks,2,NA,2,Evening,31,more than 2 weeks,Not recent,4
+15,NA,NA,NA,NA,NA,NA,NA,NA,1.1,10:21:00,Mouse,212,205,NA,10,NA,24,NA,18,NA,1,Morning,-7,NA,Not recent,1
+15,NA,NA,NA,NA,NA,NA,NA,NA,1.2,23:30:00,Mouse,194,269,NA,10,NA,12,NA,4,NA,1,Evening,75,NA,Not recent,2
+15,NA,NA,NA,NA,NA,NA,NA,NA,2.1,12:42:00,Mouse,217,219,NA,9,NA,0.666666666666667,NA,0.666666666666667,NA,2,Morning,2,NA,Recent,3
+15,NA,NA,NA,NA,NA,NA,NA,NA,2.2,10:30:00,Mouse,228,266,NA,9,NA,10.5,NA,3,NA,2,Evening,38,NA,Not recent,4
+16,5,Sometimes,Often,Woman,Yes,Yes,-200,163,1.1,NA,Mouse,241,232,"Have played video games last night, thus the clicking speed might be slowed down due to stiff fingers and tiredness",6.5,NA,NA,No caffeine,10,NA,1,Morning,-9,no caffeine,Not recent,1
+16,5,Sometimes,Often,Woman,Yes,Yes,-200,163,1.2,NA,Mouse,228,202,NA,6.5,NA,NA,No caffeine,1,NA,1,Evening,-26,no caffeine,Not recent,2
+16,5,Sometimes,Often,Woman,Yes,Yes,-200,163,2.1,NA,Mouse,239,204,NA,8,NA,NA,No caffeine,3,NA,2,Morning,-35,no caffeine,Not recent,3
+16,5,Sometimes,Often,Woman,Yes,Yes,-200,163,2.2,NA,Mouse,227,194,Just finished exercise (dancing),8,NA,NA,No caffeine,7,NA,2,Evening,-33,no caffeine,Not recent,4
+17,10,Sometimes,No,Woman,Yes,Yes,800,162,1.1,08:10:00,Touchpad,437,262,NA,8,NA,NA,Never,NA,Last night - 12 hours ago,1,Morning,-175,never,Not recent,1
+17,10,Sometimes,No,Woman,Yes,Yes,800,162,1.2,19:20:00,Touchpad,297,270,NA,8,NA,NA,Never,0.166666666666667,NA,1,Evening,-27,never,Not recent,2
+17,10,Sometimes,No,Woman,Yes,Yes,800,162,2.1,09:40:00,Touchpad,300,287,NA,10,NA,NA,Never,NA,last night - 12 hours ago,2,Morning,-13,never,Not recent,3
+17,10,Sometimes,No,Woman,Yes,Yes,800,162,2.2,20:35:00,Touchpad,412,290,NA,10,NA,NA,Never,1,NA,2,Evening,-122,never,Not recent,4
+18,10,Sometimes,Sometimes,Man,No,No,NA,187,1.1,NA,Touchpad,285,242,NA,7,NA,NA,NA,2,NA,1,Morning,-43,NA,NA,1
+18,10,Sometimes,Sometimes,Man,No,No,NA,187,1.2,20:07:00,Touchpad,264,273,NA,7,NA,NA,NA,3,NA,1,Evening,9,NA,NA,2
+18,10,Sometimes,Sometimes,Man,No,No,NA,187,2.1,12:00:00,Touchpad,259,244,NA,7.5,NA,NA,NA,3,NA,2,Morning,-15,NA,NA,3
+18,10,Sometimes,Sometimes,Man,No,No,NA,187,2.2,17:37:00,Touchpad,270,274,NA,7.5,NA,NA,NA,4,NA,2,Evening,4,NA,NA,4
+19,10,Often,Sometimes,Man,No,Yes,400,183,1.1,NA,Touchscreen,345,284,NA,8,NA,5,NA,2,NA,1,Morning,-61,NA,Recent,1
+19,10,Often,Sometimes,Man,No,Yes,400,183,1.2,17:00:00,Touchscreen,316,299,NA,7,NA,NA,no caffeine today,3,NA,1,Evening,-17,no caffeine today,Not recent,2
+19,10,Often,Sometimes,Man,No,Yes,400,183,2.1,13:00:00,Touchscreen,356,314,NA,10,NA,NA,no caffeine today,1,NA,2,Morning,-42,no caffeine today,Not recent,3
+19,10,Often,Sometimes,Man,No,Yes,400,183,2.2,21:00:00,Touchscreen,299,287,NA,10,NA,NA,no caffeine today,3,NA,2,Evening,-12,no caffeine today,Not recent,4
+20,5,No,Often,Woman,No,Yes,-250,169,1.1,08:30:00,Mouse,207,163,NA,6,NA,NA,more than 1 day,10,NA,1,Morning,-44,more than 1 day,Not recent,1
+20,5,No,Often,Woman,No,Yes,-250,169,1.2,21:10:00,Mouse,211,210,NA,6,NA,NA,more than 1 day,2,NA,1,Evening,-1,more than 1 day,Not recent,2
+20,5,No,Often,Woman,No,Yes,-250,169,2.1,09:00:00,Mouse,226,183,NA,8,NA,NA,more than 1 day,13,NA,2,Morning,-43,more than 1 day,Not recent,3
+20,5,No,Often,Woman,No,Yes,-250,169,2.2,20:40:00,Mouse,190,201,NA,8,NA,2,NA,0.166666666666667,NA,2,Evening,11,NA,Recent,4
+21,10,Sometimes,No,Man,No,No,NA,183,1.1,06:10:00,Touchscreen,364,309,NA,8,NA,15,NA,15,NA,1,Morning,-55,NA,Not recent,1
+21,10,Sometimes,No,Man,No,No,NA,183,1.2,16:10:00,Touchpad,230,249,NA,8,NA,0.166666666666667,NA,0.166666666666667,NA,1,Evening,19,NA,Recent,2
+21,10,Sometimes,No,Man,No,No,NA,183,2.1,06:00:00,Touchpad,305,156,NA,8,NA,20,NA,20,NA,2,Morning,-149,NA,Not recent,3
+21,10,Sometimes,No,Man,No,No,NA,183,2.2,16:00:00,Touchscreen,292,265,NA,8,NA,5,NA,3,NA,2,Evening,-27,NA,Recent,4
+22,5,No,No,Woman,No,Yes,600,163,1.1,10:42:00,Touchscreen,276,256,I practice during a lecture.,7,NA,0.0166666666666667,NA,14.5,NA,1,Morning,-20,NA,Recent,1
+22,5,No,No,Woman,No,Yes,600,163,1.2,21:30:00,Touchscreen,257,315,I practice at home,7,NA,3,NA,7.5,NA,1,Evening,58,NA,Recent,2
+22,5,No,No,Woman,No,Yes,600,163,2.1,11:06:00,Touchpad,401,346,I practice during a lecture,7,NA,0.166666666666667,NA,0.5,NA,2,Morning,-55,NA,Recent,3
+22,5,No,No,Woman,No,Yes,600,163,2.2,20:56:00,Touchpad,368,373,I practice at home.,7,NA,0.0166666666666667,NA,5,NA,2,Evening,5,NA,Recent,4
+23,5,Sometimes,Often,Man,No,Yes,-375,170,1.1,11:40:00,Touchscreen,288,235,NA,6,NA,NA,None,2,NA,1,Morning,-53,none,Not recent,1
+23,5,Sometimes,Often,Man,No,Yes,-375,170,1.2,19:12:00,Touchscreen,240,223,NA,6,NA,NA,None,3,NA,1,Evening,-17,none,Not recent,2
+23,5,Sometimes,Often,Man,No,Yes,-375,170,2.1,10:55:00,Touchscreen,231,212,NA,7,NA,NA,None,1,NA,2,Morning,-19,none,Not recent,3
+23,5,Sometimes,Often,Man,No,Yes,-375,170,2.2,20:02:00,Touchscreen,222,198,NA,7,NA,NA,None,2,NA,2,Evening,-24,none,Not recent,4
+24,5,No,Sometimes,Woman,Yes,Yes,200,165,1.1,09:30:00,Mouse,423,420,NA,6.5,NA,72,NA,14,NA,1,Morning,-3,NA,Not recent,1
+24,5,No,Sometimes,Woman,Yes,Yes,200,165,1.2,23:40:00,Touchscreen,313,283,NA,NA,NA,72,NA,3,NA,1,Evening,-30,NA,Not recent,2
+24,5,No,Sometimes,Woman,Yes,Yes,200,165,2.1,10:00:00,Touchscreen,272,272,NA,8,NA,96,NA,13,NA,2,Morning,0,NA,Not recent,3
+24,5,No,Sometimes,Woman,Yes,Yes,200,165,2.2,22:00:00,Mouse,315,334,NA,8,NA,96,NA,3,NA,2,Evening,19,NA,Not recent,4
+25,10,No,No,Man,No,Yes,NA,176,1.1,10:30:00,Mouse,247,310,"There was some noise around my area that was a little bit distracting. Also, most of my 10 practice times were under 290 m/s, so I kind of choked under pressure for my final reaction time.",7,NA,24,NA,10,NA,1,Morning,63,NA,Not recent,1
+25,10,No,No,Man,No,Yes,NA,176,1.2,20:30:00,Mouse,204,187,"I felt a bit sick earlier, so I took some tylenol about an hour before taking the test.",7,NA,46,NA,1.5,NA,1,Evening,-17,NA,Not recent,2
+25,10,No,No,Man,No,Yes,NA,176,2.1,10:30:00,Mouse,251,237,"I had exercised a lot since the last time I did my reaction test, so my body felt a bit sore and even though I slept for 7.5 hours, it did not feel like I slept for 7.5 hours.",7.5,NA,48.5,NA,13,NA,2,Morning,-14,NA,Not recent,3
+25,10,No,No,Man,No,Yes,NA,176,2.2,19:00:00,Mouse,243,206,"There was a bit of background chatter. Not too loud, but definitely noticable.",7.5,NA,NA,more than 48 hours ago,4,NA,2,Evening,-37,more than 48 hours ago,Not recent,4
+26,10,No,No,Woman,No,Yes,-350,165,1.1,09:47:00,Keyboard,252,256,NA,8,NA,20,NA,10,NA,1,Morning,4,NA,Not recent,1
+26,10,No,No,Woman,No,Yes,-350,165,1.2,23:45:00,Keyboard,285,236,NA,8,NA,10,NA,5,NA,1,Evening,-49,NA,Not recent,2
+26,10,No,No,Woman,No,Yes,-350,165,2.1,09:00:00,Keyboard,279,268,NA,8,NA,19,NA,14,NA,2,Morning,-11,NA,Not recent,3
+26,10,No,No,Woman,No,Yes,-350,165,2.2,22:30:00,Keyboard,295,254,NA,8,NA,11,NA,5,NA,2,Evening,-41,NA,Not recent,4
+27,10,No,Often,Woman,No,Yes,400,162,1.1,10:18:00,Touchpad,308,280,NA,7,NA,NA,I don't drink coffee.,0.3,NA,1,Morning,-28,i don't drink coffee.,Not recent,1
+27,10,No,Often,Woman,No,Yes,400,162,1.2,20:01:00,Touchpad,335,280,NA,7,NA,NA,No,0.0666666666666667,NA,1,Evening,-55,no,Not recent,2
+27,10,No,Often,Woman,No,Yes,400,162,2.1,09:01:00,Touchpad,526,317,"These two day my meal plan is different then other days, the effect added on together for the second day, this might be the reason of the decreasing in the score.",7,NA,NA,no,0.283333333333333,NA,2,Morning,-209,no,Not recent,3
+27,10,No,Often,Woman,No,Yes,400,162,2.2,23:10:00,Touchscreen,354,315,NA,7,NA,NA,no,0.133333333333333,NA,2,Evening,-39,no,Not recent,4
+28,10,Sometimes,Sometimes,Man,No,Yes,NA,171,1.1,17:00:00,Mouse,230,192,NA,7,NA,12,NA,6,NA,1,Morning,-38,NA,Not recent,1
+28,10,Sometimes,Sometimes,Man,No,Yes,NA,171,1.2,20:00:00,Mouse,211,252,NA,7,NA,4,NA,3,NA,1,Evening,41,NA,Recent,2
+28,10,Sometimes,Sometimes,Man,No,Yes,NA,171,2.1,10:00:00,Mouse,227,237,NA,8,NA,20,NA,1,NA,2,Morning,10,NA,Not recent,3
+28,10,Sometimes,Sometimes,Man,No,Yes,NA,171,2.2,14:00:00,Mouse,199,165,NA,8,NA,NA,NA,3,NA,2,Evening,-34,NA,NA,4
