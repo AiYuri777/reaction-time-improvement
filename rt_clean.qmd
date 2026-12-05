@@ -1,0 +1,423 @@
+---
+title: "rt"
+format: pdf
+---
+
+```{r}
+library(readxl)
+library(openxlsx)
+library(dplyr)
+library(stringr)
+library(tibble)
+library(tidyverse)
+```
+# Reading Data
+```{r}
+input_file  <- "reaction_time.xlsx"
+output_file <- "reaction_time_chatGPT_cleaned.xlsx"
+```
+
+```{r}
+df <- read_excel(
+  input_file,
+  sheet = "Sheet1",
+  col_types = "text",
+  .name_repair = "minimal"
+)
+
+# Keep a copy of the original data exactly as read
+original <- df
+colnames(df)
+```
+
+# Data Cleaning
+## Rename
+```{r}
+names(df) <- c(
+  "Id",
+  "PracticeTimes",
+  "Sports",
+  "VideoGame",
+  "Gender",
+  "Injured",
+  "Glasses",
+  "Prescription",
+  "Height",
+  
+  # Trial 1.1
+  "LastCaff1.1",
+  "LastMeal1.1",
+  "SleepHours1.1",
+  "StartTime1.1",
+  "Device1.1",
+  "Benchmark1.1",
+  "AfterPractice1.1",
+  "Notes1.1",
+  
+  # Trial 1.2
+  "LastCaff1.2",
+  "LastMeal1.2",
+  "SleepHours1.2",
+  "StartTime1.2",
+  "Device1.2",
+  "Benchmark1.2",
+  "AfterPractice1.2",
+  "Notes1.2",
+  
+  # Trial 2.1
+  "LastCaff2.1",
+  "LastMeal2.1",
+  "SleepHours2.1",
+  "StartTime2.1",
+  "Device2.1",
+  "Benchmark2.1",
+  "AfterPractice2.1",
+  "Notes2.1",
+  
+  # Trial 2.2
+  "LastCaff2.2",
+  "LastMeal2.2",
+  "SleepHours2.2",
+  "StartTime2.2",
+  "Device2.2",
+  "Benchmark2.2",
+  "AfterPractice2.2",
+  "Notes2.2"
+)
+```
+
+```{r}
+
+# Libraries
+library(readxl)
+library(openxlsx)
+library(dplyr)
+library(stringr)
+library(tibble)
+library(tidyverse)
+library(lubridate)
+
+# Reading Data
+input_file  <- "reaction_time.xlsx"
+output_file <- "reaction_time_chatGPT_cleaned.xlsx"
+
+df <- read_excel(
+  input_file,
+  sheet = "Sheet1",
+  col_types = "text",
+  .name_repair = "minimal"
+)
+
+# Keep the original data
+original <- df
+
+# Rename columns
+names(df) <- c(
+  "Id",
+  "PracticeTimes",
+  "Sports",
+  "VideoGame",
+  "Gender",
+  "Injured",
+  "Glasses",
+  "Prescription",
+  "Height",
+
+  # Trial 1.1
+  "LastCaff1.1",
+  "LastMeal1.1",
+  "SleepHours1.1",
+  "StartTime1.1",
+  "Device1.1",
+  "Benchmark1.1",
+  "AfterPractice1.1",
+  "Notes1.1",
+
+  # Trial 1.2
+  "LastCaff1.2",
+  "LastMeal1.2",
+  "SleepHours1.2",
+  "StartTime1.2",
+  "Device1.2",
+  "Benchmark1.2",
+  "AfterPractice1.2",
+  "Notes1.2",
+
+  # Trial 2.1
+  "LastCaff2.1",
+  "LastMeal2.1",
+  "SleepHours2.1",
+  "StartTime2.1",
+  "Device2.1",
+  "Benchmark2.1",
+  "AfterPractice2.1",
+  "Notes2.1",
+
+  # Trial 2.2
+  "LastCaff2.2",
+  "LastMeal2.2",
+  "SleepHours2.2",
+  "StartTime2.2",
+  "Device2.2",
+  "Benchmark2.2",
+  "AfterPractice2.2",
+  "Notes2.2"
+)
+```
+
+```{r}
+# --------------------------------------------------
+# Cleaning Functions
+# --------------------------------------------------
+
+# 1. Clean text
+clean_text <- function(x) {
+  x <- as.character(x)
+  x <- str_replace_all(x, "\u00A0", " ")
+  x <- str_squish(x)
+  x[x %in% c("", "NA", "N/A")] <- NA_character_
+  x
+}
+
+# 2. Standardize clock time as HH:MM (24-hour)
+clean_time <- function(x) {
+  x <- str_to_lower(str_squish(as.character(x)))
+  x <- str_replace_all(x, "\\s+", "")
+  x <- str_replace_all(x, "\\.", ":")
+
+  # Only accept clock times, not dates
+  valid <- str_detect(
+    x,
+    "^(\\d{1,2}(:\\d{1,2})?(am|pm)|\\d{1,2}:\\d{1,2})$"
+  )
+
+  x[is.na(valid) | !valid] <- NA_character_
+
+  time <- lubridate::parse_date_time(
+    x,
+    orders = c("I:Mp", "Ip", "H:M"),
+    quiet = TRUE
+  )
+
+  format(time, "%H:%M")
+}
+
+# 3. Clean reaction times (milliseconds)
+clean_ms <- function(x) {
+  suppressWarnings(
+    readr::parse_number(as.character(x))
+  )
+}
+
+# 4. Clean caffeine and meal durations (hours)
+clean_duration <- function(x) {
+  x <- str_to_lower(str_squish(as.character(x)))
+
+  num <- suppressWarnings(
+    readr::parse_number(x)
+  )
+
+  case_when(
+    is.na(x) ~ NA_real_,
+
+    # Immediate consumption
+    str_detect(x, "^right now$|^just now$") ~ 0,
+
+    # Preserve uncertain responses
+    str_detect(
+      x,
+      "more than|over |less than|under |at least|last month|last night|never|none"
+    ) ~ NA_real_,
+
+    # Minutes to hours
+    str_detect(x, "min") ~ num / 60,
+
+    # Hours
+    str_detect(x, "hour|hr|[0-9]\\s*h\\b") ~ num,
+
+    # Days
+    str_detect(x, "day") ~ num * 24,
+
+    # Weeks
+    str_detect(x, "week") ~ num * 24 * 7,
+
+    # Standalone numeric values assumed to be hours
+    str_detect(x, "^\\d+(\\.\\d+)?$") ~ num,
+
+    TRUE ~ NA_real_
+  )
+}
+
+# 5. Clean sleep duration (hours)
+clean_sleep <- function(x) {
+  x <- str_to_lower(str_squish(as.character(x)))
+
+  hours <- str_match(
+    x,
+    "(\\d+(?:\\.\\d+)?)\\s*(?:hours?|hrs?|h)\\b"
+  )[, 2]
+
+  minutes <- str_match(
+    x,
+    "(\\d+(?:\\.\\d+)?)\\s*(?:minutes?|mins?|m)\\b"
+  )[, 2]
+
+  result <- as.numeric(hours) +
+    coalesce(as.numeric(minutes), 0) / 60
+
+  # Standalone numeric values assumed to be hours
+  standalone <- !is.na(x) &
+    str_detect(x, "^\\d+(\\.\\d+)?$")
+
+  result[standalone] <- as.numeric(x[standalone])
+
+  # Minutes-only responses
+  only_minutes <- is.na(hours) & !is.na(minutes)
+
+  result[only_minutes] <-
+    as.numeric(minutes[only_minutes]) / 60
+
+  result
+}
+
+# 6. Clean prescription
+# Output: numeric values in the "degrees" convention
+# 1 diopter = 100 degrees
+clean_prescription <- function(x) {
+  x <- str_to_lower(str_squish(as.character(x)))
+
+  # Exclude visual acuity fractions
+  x[str_detect(x, "/") & !is.na(x)] <- NA_character_
+
+  num <- suppressWarnings(readr::parse_number(x))
+
+  case_when(
+    is.na(x) ~ NA_real_,
+    str_detect(x, "d$") ~ num * 100,
+    str_detect(x, "^[+-]?\\d+(\\.\\d+)?$") ~
+      if_else(abs(num) < 20, num * 100, num),
+    TRUE ~ NA_real_
+  )
+}
+
+# --------------------------------------------------
+# Apply Cleaning
+# --------------------------------------------------
+
+df_clean <- df |>
+
+  # Clean all text
+  mutate(
+    across(everything(), clean_text)
+  ) |>
+
+  # Clean clock times
+  mutate(
+    across(
+      starts_with("StartTime"),
+      clean_time
+    )
+  ) |>
+
+  # Clean reaction times
+  mutate(
+    across(
+      c(
+        starts_with("Benchmark"),
+        starts_with("AfterPractice")
+      ),
+      clean_ms
+    )
+  ) |>
+
+  # Clean durations and preserve uncertain responses
+  mutate(
+    across(
+      starts_with("SleepHours"),
+      list(
+        hours = ~ clean_sleep(.x),
+        other = ~ if_else(
+          is.na(clean_sleep(.x)) & !is.na(.x),
+          .x,
+          NA_character_
+        )
+      ),
+      .names = "{.col}_{.fn}"
+    ),
+
+    across(
+      starts_with("LastCaff") | starts_with("LastMeal"),
+      list(
+        hours = ~ clean_duration(.x),
+        other = ~ if_else(
+          is.na(clean_duration(.x)) & !is.na(.x),
+          .x,
+          NA_character_
+        )
+      ),
+      .names = "{.col}_{.fn}"
+    )
+  ) |>
+
+  # Remove original duration columns
+  select(
+    -matches("^(LastCaff|LastMeal|SleepHours)[12]\\.[12]$")
+  ) |>
+
+  # Rename numeric duration columns
+  rename_with(
+    ~ str_remove(.x, "_hours$"),
+    ends_with("_hours")
+  ) |>
+
+  # Clean height and prescription
+  mutate(
+    Height = suppressWarnings(
+      readr::parse_number(as.character(Height))
+    ),
+    Prescription = clean_prescription(Prescription)
+  )
+
+# --------------------------------------------------
+# Check Results
+# --------------------------------------------------
+
+glimpse(df_clean)
+
+# Check numeric types
+class(df_clean$Height)
+class(df_clean$Prescription)
+
+# Check sleep values
+df_clean |>
+  filter(Id == "3") |>
+  select(Id, starts_with("SleepHours"))
+
+# Check time values
+df_clean |>
+  select(Id, starts_with("StartTime")) |>
+  print(n = Inf)
+
+# Check prescription values
+df_clean |>
+  select(Id, Prescription) |>
+  print(n = Inf)
+
+# --------------------------------------------------
+# Export
+# --------------------------------------------------
+
+write.csv(
+  df_clean,
+  "df_clean.csv",
+  row.names = FALSE
+)
+
+openxlsx::write.xlsx(
+  df_clean,
+  output_file,
+  overwrite = TRUE
+)
+
+```
+

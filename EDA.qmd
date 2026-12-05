@@ -1,0 +1,1705 @@
+---
+title: "Reaction-Time Study — Exploratory Data Analysis"
+format:
+  html:
+    toc: true
+    code-fold: true
+    code-tools: true
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(stringr)
+library(purrr)
+library(readr)
+library(lubridate)
+df_clean <- read_csv("df_clean.csv")
+```
+ 
+```{r setup}
+df_long <- df_clean |>
+  rename_with(
+    ~ str_replace(
+      .x,
+      "^(.+?)([12]\\.[12])_other$",
+      "\\1_other\\2"
+    ),
+    matches("^(LastCaff|LastMeal|SleepHours)[12]\\.[12]_other$")
+  ) |>
+  pivot_longer(
+    cols = matches(
+      "^(LastCaff|LastMeal|SleepHours|StartTime|Device|Benchmark|AfterPractice|Notes)(?:_other)?[12]\\.[12]$"
+    ),
+    names_to = c(".value", "Session"),
+    names_pattern = "^(.*?)([12]\\.[12])$"
+  ) |>
+  mutate(
+    Id = factor(Id),
+
+    Session = factor(
+      Session,
+      levels = c("1.1", "1.2", "2.1", "2.2")
+    ),
+
+    Day = factor(
+      substr(as.character(Session), 1, 1)
+    ),
+
+    TimeOfDay = factor(
+      if_else(
+        str_ends(as.character(Session), "\\.1$"),
+        "Morning",
+        "Evening"
+      ),
+      levels = c("Morning", "Evening")
+    ),
+
+    RT_change = AfterPractice - Benchmark
+  ) |>
+  arrange(Id, Session)
+session_levels <- c("1.1", "1.2", "2.1", "2.2")
+df_long <- df_long |>
+  mutate(
+    Session = factor(as.character(Session), levels = session_levels, ordered = TRUE),
+    RT_change = AfterPractice - Benchmark
+  )
+```
+
+# 1. Data quality
+
+```{r integrity}
+#| message: false
+#| warning: false
+participant_vars <- c(
+  "PracticeTimes", "Sports", "VideoGame",
+  "Gender", "Height", "Glasses", "Injured"
+)
+
+session_vars <- c(
+  "Benchmark", "AfterPractice", "RT_change",
+  "LastCaff", "LastMeal", "SleepHours", "Device", "StartTime"
+)
+
+# One row per participant
+df_part <- df_long |>
+  group_by(Id) |>
+  summarise(
+    across(all_of(participant_vars),
+           ~ first(.x[!is.na(.x)], default = NA)),
+    .groups = "drop"
+  )
+
+# Single summary table
+integrity_summary <- bind_rows(
+  tibble(Check = c("Participants", "Observations", "Duplicate pairs",
+              "Incomplete session coverage"),
+    Result = c(
+      n_distinct(df_long$Id),
+      nrow(df_long),
+      sum(duplicated(df_long[c("Id", "Session")])),
+      df_long |>
+        group_by(Id) |>
+        summarise(
+          Complete = setequal(as.character(Session),
+                              c("1.1", "1.2", "2.1", "2.2")),
+          .groups = "drop"
+        ) |>
+        filter(!Complete) |>
+        nrow()
+    )
+  ),
+  df_long |>
+    summarise(across(all_of(session_vars), ~ sum(is.na(.x)))) |>
+    pivot_longer(everything(), names_to = "Check",
+                 values_to = "Result"),
+  df_part |>
+    summarise(across(all_of(participant_vars), ~ sum(is.na(.x)))) |>
+    pivot_longer(everything(), names_to = "Check",
+                 values_to = "Result"),
+  tibble(
+    Category = "RT validation",
+    Check = c("Nonpositive RT", "Missing RT change in complete pairs",
+              "Maximum calculation discrepancy"),
+    Result = c(
+      sum((df_long$Benchmark <= 0 & !is.na(df_long$Benchmark)) |
+          (df_long$AfterPractice <= 0 & !is.na(df_long$AfterPractice))),
+      sum(is.na(df_long$RT_change) &
+          !is.na(df_long$Benchmark) & !is.na(df_long$AfterPractice)),
+      max(abs(df_long$RT_change -
+              (df_long$AfterPractice - df_long$Benchmark)),
+          na.rm = TRUE)
+    )
+  )
+) |>
+  select(Check, Result)
+
+integrity_summary
+```
+```{r}
+df_part |>
+  filter(if_any(all_of(participant_vars), is.na)) |>
+  select(Id, all_of(participant_vars))
+```
+
+# 2. Reaction-time outcomes
+
+## 2.1 Distribution of reaction time measurements
+
+```{r}
+df_long |>
+  group_by(Session) |>
+  summarise(
+    N_pairs = sum(!is.na(Benchmark) & !is.na(AfterPractice)),
+    across(c(Benchmark, AfterPractice),
+           list(Mean = ~mean(.x, na.rm = TRUE),
+                Median = ~median(.x, na.rm = TRUE),
+                SD = ~sd(.x, na.rm = TRUE),
+                Min = ~min(.x, na.rm = TRUE),
+                Max = ~max(.x, na.rm = TRUE)),
+           .names = "{.col}_{.fn}"),
+    .groups = "drop"
+  )
+
+df_rt <- df_long |>
+  pivot_longer(c(Benchmark, AfterPractice),
+               names_to = "Condition", values_to = "ReactionTime") |>
+  mutate(Condition = factor(Condition, levels = c("Benchmark", "AfterPractice")))
+
+ggplot(df_rt, aes(ReactionTime)) +
+  geom_histogram(bins = 15, fill = "lightpink1", color = "white") +
+  facet_grid(Condition ~ Session) +
+  labs(title = "Reaction-time distributions", x = "Reaction time (ms)", y = "Sessions") +
+  theme_minimal()
+
+ggplot(df_rt, aes(Condition, ReactionTime)) +
+  geom_boxplot(fill = "lightpink1") +
+  facet_wrap(~Session) +
+  labs(title = "Before and after practice", x = NULL, y = "Reaction time (ms)") +
+  theme_minimal()
+```
+
+```{r}
+# Compare baseline RT across sessions
+df_long |>
+  select(Id, Session, Benchmark) |>
+  pivot_wider(names_from = Session, values_from = Benchmark) |>
+  summarise(
+    `1.1 → 1.2` = list(c(
+      Improved = sum(`1.2` < `1.1`, na.rm = TRUE),
+      Slower = sum(`1.2` > `1.1`, na.rm = TRUE),
+      Unchanged = sum(`1.2` == `1.1`, na.rm = TRUE)
+    )),
+    `1.1 → 2.1` = list(c(
+      Improved = sum(`2.1` < `1.1`, na.rm = TRUE),
+      Slower = sum(`2.1` > `1.1`, na.rm = TRUE),
+      Unchanged = sum(`2.1` == `1.1`, na.rm = TRUE)
+    )),
+    `2.1 → 2.2` = list(c(
+      Improved = sum(`2.2` < `2.1`, na.rm = TRUE),
+      Slower = sum(`2.2` > `2.1`, na.rm = TRUE),
+      Unchanged = sum(`2.2` == `2.1`, na.rm = TRUE)
+    ))
+  ) |>
+  pivot_longer(everything(), names_to = "Comparison",
+               values_to = "Counts") |>
+  unnest_wider(Counts)
+```
+
+
+```{r}
+# How extreme outliers affect
+df_long |>
+  group_by(Session) |>
+  summarise(
+    Mean_all = mean(RT_change),
+    Median_all = median(RT_change),
+    Mean_without_3_extremes =
+      mean(sort(RT_change)[4:length(RT_change)]),
+    .groups = "drop"
+  )
+```
+
+```{r}
+df_long |>
+  select(Id, Session, Benchmark) |>
+  pivot_wider(names_from = Session, values_from = Benchmark) |>
+  mutate(
+    Improved_12 = `1.2` < `1.1`,
+    Improved_21 = `2.1` < `1.1`
+  ) |>
+  count(Improved_12, Improved_21)
+```
+Baseline reaction times were generally higher and more variable than after-practice reaction times. Session 1.1 had the highest average baseline RT and the greatest variability, partly due to several unusually high observations.
+
+Baseline RT decreased after the first session but did not continue decreasing consistently across subsequent sessions. This suggests some improvement over time, although the pattern was not monotonic.
+
+Individual trajectories also showed substantial variation, indicating that participants did not all follow the same pattern across sessions.
+
+## 2.2 Immediate change
+```{r}
+im_summary <- df_long |>
+  group_by(Session) |>
+  summarise(
+    N = sum(!is.na(RT_change)),
+    Mean = mean(RT_change, na.rm = TRUE),
+    Median = median(RT_change, na.rm = TRUE),
+    SD = sd(RT_change, na.rm = TRUE),
+    Improved = sum(RT_change < 0, na.rm = TRUE),
+    Improved_pct = 100 * Improved / N,
+    .groups = "drop"
+  )
+im_summary
+
+ggplot(df_long, aes(RT_change)) +
+  geom_histogram(binwidth = 20, fill = "lightsalmon2", color = "white") +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  facet_wrap(~Session, ncol = 2) +
+  labs(title = "Immediate RT change by session", x = "After − before (ms)", y = "Sessions") +
+  theme_minimal()
+
+ggplot(df_long, aes(Session, RT_change)) +
+  geom_boxplot(fill = "lightsalmon2") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(title = "Immediate RT change across sessions", y = "After − before (ms)") +
+  theme_minimal()
+
+# Extreme
+df_long |>
+  filter(!is.na(RT_change), abs(RT_change) > 100) |>
+  select(Id, Session, Benchmark, AfterPractice, RT_change) |>
+  arrange(RT_change)
+```
+
+```{r baseline-vs-improvement}
+ggplot(df_long, aes(x = Benchmark, y = RT_change)) +
+  geom_point(color = "lightsalmon2", alpha = 0.6) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  facet_wrap(~Session, ncol = 2) +
+  labs(
+    title = "Baseline RT vs Immediate RT Change",
+    x = "Baseline RT (ms)",
+    y = "After − Before (ms)"
+  )
+```
+Across all four sessions, observations with particularly high baseline RT generally showed larger reductions in RT after practice. However, among participants with more typical baseline RT values, the relationship was less clear, and improvements varied considerably.
+
+There could be a possible negative association between baseline RT and immediate RT change, although the pattern appears partly driven by extreme observations. Furthermore, because baseline RT is included in the calculation of RT change, mathematical coupling and regression to the mean may contribute to this relationship. So we cannot conclude that participants with slower initial reaction times necessarily benefit more from practice.
+
+# 3. Temporal
+
+## 3.1 Day and Time of Day
+
+```{r}
+df_long |>
+  group_by(Day, TimeOfDay) |>
+  summarise(
+    N = n(),
+    Mean_baseline = mean(Benchmark, na.rm = TRUE),
+    Median_baseline = median(Benchmark, na.rm = TRUE),
+    SD_baseline = sd(Benchmark, na.rm = TRUE),
+    Mean_change = mean(RT_change, na.rm = TRUE),
+    Median_change = median(RT_change, na.rm = TRUE),
+    SD_change = sd(RT_change, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(across(where(is.numeric) & !any_of("N"), ~round(.x, 2)))
+
+ggplot(df_long, aes(as.integer(Session), Benchmark, group = Id)) +
+  geom_line(color = "rosybrown4", alpha = .35) +
+  geom_point(color = "rosybrown3", alpha = .4) +
+  stat_summary(aes(group = 1), fun = median, geom = "line",
+               color = "palevioletred3", linewidth = 1.3) +
+  stat_summary(aes(group = 1), fun = median, geom = "point",
+               color = "black", size = 2.5) +
+  scale_x_continuous(breaks = 1:4, labels = session_levels) +
+  labs(title = "Individual baseline trajectories and overall median",
+       x = "Session", y = "Baseline RT (ms)")
+
+df_long |>
+  group_by(Session) |>
+  summarise(Mean = mean(Benchmark, na.rm = TRUE),
+            Median = median(Benchmark, na.rm = TRUE), .groups = "drop") |>
+  pivot_longer(c(Mean, Median), names_to = "Statistic", values_to = "RT") |>
+  ggplot(aes(Session, RT, color = Statistic, group = Statistic)) +
+  geom_line(linewidth = 1) + geom_point(size = 2) +
+  labs(title = "Mean and median baseline RT", y = "Baseline RT (ms)")
+```
+
+```{r}
+ggplot(df_long,
+       aes(x = TimeOfDay, y = Benchmark, fill = factor(Day))) +
+  geom_boxplot() +
+  labs(
+    title = "Baseline RT by Day and Time of Day",
+    x = "Time of day",
+    y = "Baseline RT (ms)",
+    fill = "Day"
+  )
+
+ggplot(df_long,
+       aes(x = TimeOfDay, y = RT_change, fill = factor(Day))) +
+  geom_boxplot() +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Immediate RT Change by Day and Time of Day",
+    x = "Time of day",
+    y = "After − Before (ms)",
+    fill = "Day"
+  )
+```
+Baseline RT was generally higher in morning sessions than in evening sessions. The first morning session also showed the greatest variability and several unusually high RT values.
+
+Participants generally improved after practice in all four sessions. The first morning session showed the largest average improvement, but this was partly influenced by several extreme observations. Median improvements were more similar across sessions, with slightly greater improvement in the first morning session.
+
+Overall, the results suggest that both baseline RT and immediate improvement varied across sessions, with the most noticeable differences occurring on Day 1. However, because time of day is linked to session order, these patterns may reflect cumulative practice or familiarity with the task rather than time of day alone.
+
+## 3.2 Actual Start Time
+
+```{r}
+df_temporal <- df_long |>
+  mutate(
+    StartHour = as.numeric(StartTime) / 3600
+  )
+
+df_temporal |>
+  summarise(
+    N = n(),
+    Parsed = sum(!is.na(StartHour)),
+    Missing = sum(is.na(StartHour)),
+    Earliest = min(StartHour, na.rm = TRUE),
+    Latest = max(StartHour, na.rm = TRUE)
+  )
+
+```
+
+
+```{r}
+ggplot(df_temporal, aes(x = StartHour, y = Benchmark)) +
+  geom_point(color = "rosybrown4", alpha = 0.6) +
+  facet_wrap(~TimeOfDay) +
+  labs(
+    title = "Actual Start Time vs Baseline RT",
+    x = "Clock hour (24-hour)",
+    y = "Baseline RT (ms)"
+  )
+
+ggplot(df_temporal, aes(x = StartHour, y = RT_change)) +
+  geom_point(color = "rosybrown4", alpha = 0.6) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  facet_wrap(~TimeOfDay) +
+  labs(
+    title = "Actual Start Time vs Immediate RT Change",
+    x = "Clock hour (24-hour)",
+    y = "After − Before (ms)"
+  )
+```
+Start times were available for most sessions, although some observations had missing values. Most morning tests were conducted around the late morning, while evening tests were concentrated around the late evening. A few recorded times fell outside their expected periods.
+
+For baseline RT, there was considerable variation among participants tested at similar times, with no clear relationship between actual start time and reaction speed within either morning or evening sessions.
+
+Similarly, most participants showed immediate improvement regardless of their testing time. A few unusually large improvements were observed, particularly during morning sessions, but there was no consistent relationship between clock time and the amount of improvement.
+
+Overall, actual start time did not show a clear association with baseline RT or immediate practice improvement. The temporal correction for the start time seems not needed. 
+
+# 4. Practice groups
+```{r}
+group_summary <- df_long |>
+  filter(!is.na(PracticeTimes)) |>
+  group_by(PracticeTimes, Session) |>
+  summarise(
+    N = n(),
+
+    # Baseline RT
+    Baseline_mean = mean(Benchmark, na.rm = TRUE),
+    Baseline_median = median(Benchmark, na.rm = TRUE),
+    Baseline_SD = sd(Benchmark, na.rm = TRUE),
+
+    # After-practice RT
+    After_mean = mean(AfterPractice, na.rm = TRUE),
+    After_median = median(AfterPractice, na.rm = TRUE),
+    After_SD = sd(AfterPractice, na.rm = TRUE),
+
+    # Immediate change
+    Change_mean = mean(RT_change, na.rm = TRUE),
+    Change_median = median(RT_change, na.rm = TRUE),
+    Change_SD = sd(RT_change, na.rm = TRUE),
+    Change_IQR = IQR(RT_change, na.rm = TRUE),
+
+    # Improvement
+    Improved_n = sum(RT_change < 0, na.rm = TRUE),
+    Improved_pct = 100 * mean(RT_change < 0, na.rm = TRUE),
+
+    .groups = "drop"
+  )
+
+group_summary
+
+ggplot(df_long |> filter(!is.na(PracticeTimes)),
+       aes(Session, RT_change, fill = factor(PracticeTimes))) +
+  geom_boxplot() +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(title = "Immediate change by practice group",
+       y = "After − before (ms)", fill = "Practice trials") +
+  theme_minimal()
+
+df_long |>
+  filter(!is.na(PracticeTimes)) |>
+  group_by(PracticeTimes, Session) |>
+  summarise(Mean = mean(Benchmark, na.rm = TRUE),
+            Median = median(Benchmark, na.rm = TRUE), .groups = "drop") |>
+  pivot_longer(c(Mean, Median), names_to = "Statistic", values_to = "RT") |>
+  ggplot(aes(Session, RT, color = factor(PracticeTimes),
+             group = factor(PracticeTimes))) +
+  geom_line(linewidth = 1) + geom_point(size = 2) +
+  facet_wrap(~Statistic) +
+  labs(title = "Baseline RT trajectories by practice group",
+       y = "Baseline RT (ms)", color = "Practice trials")
+```
+
+## 4.1 Possible Cumulative Effect
+```{r}
+df_long |>
+  filter(
+    Session %in% c("1.2", "2.1"),
+    !is.na(PracticeTimes)
+  ) |>
+  ggplot(aes(
+    x = Benchmark,
+    color = Session
+  )) +
+  stat_ecdf(linewidth = 1) +
+  facet_wrap(~ PracticeTimes,
+             labeller = label_both) +
+  labs(
+    title = "Baseline RT Distributions: Sessions 1.2 vs 2.1",
+    x = "Baseline RT (ms)",
+    y = "Cumulative proportion"
+  ) +
+  theme_minimal()
+
+df_long |>
+  filter(Session %in% c("1.2", "2.1"),
+         !is.na(PracticeTimes)) |>
+  select(Id, PracticeTimes, Session, Benchmark) |>
+  pivot_wider(names_from = Session, values_from = Benchmark) |>
+  mutate(Change = `2.1` - `1.2`) |>
+  group_by(PracticeTimes) |>
+  summarise(
+    N = n(),
+    Mean_change = mean(Change),
+    Median_change = median(Change),
+    Faster = sum(Change < 0),
+    Slower = sum(Change > 0),
+    .groups = "drop"
+  )
+```
+Both practice groups generally showed immediate improvements across sessions, but the magnitude of improvement varied.
+
+The group receiving 10 practice trials did not consistently show larger improvements than the group receiving 5 trials. Differences between groups also changed across sessions.
+
+These observations suggest that the relationship between practice amount and immediate improvement may depend on the session rather than following a consistent pattern.
+
+## 4.2 Session 2.1
+```{r}
+df_21 <- df_long |>
+  filter(Session == "2.1", !is.na(PracticeTimes))
+
+df_21 |>
+  group_by(PracticeTimes) |>
+  summarise(
+    N = n(),
+    Mean = mean(RT_change),
+    Median = median(RT_change),
+    SD = sd(RT_change),
+    IQR = IQR(RT_change),
+    Improved = sum(RT_change < 0),
+    .groups = "drop"
+  )
+
+ggplot(df_21, aes(
+  x = factor(PracticeTimes),
+  y = RT_change,
+  color = factor(PracticeTimes)
+)) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.15) +
+  geom_jitter(width = 0.12, size = 2.5) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Session 2.1: Individual Immediate Changes",
+    x = "Practice trials",
+    y = "RT change (ms)",
+    color = "Practice trials"
+  )
+
+df_21_flagged <- df_21 |>
+  group_by(PracticeTimes) |>
+  mutate(
+    Q1 = quantile(RT_change, 0.25),
+    Q3 = quantile(RT_change, 0.75),
+    Lower = Q1 - 1.5 * IQR(RT_change),
+    Upper = Q3 + 1.5 * IQR(RT_change),
+    Extreme = RT_change < Lower | RT_change > Upper
+  ) |>
+  ungroup()
+
+df_21_flagged |>
+  group_by(PracticeTimes) |>
+  summarise(
+    N_extreme = sum(Extreme),
+    Mean_all = mean(RT_change),
+    Median_all = median(RT_change),
+    Mean_without_extreme = mean(RT_change[!Extreme]),
+    Median_without_extreme = median(RT_change[!Extreme]),
+    .groups = "drop"
+  ) 
+```
+
+```{r}
+# Flag outliers within each session and practice group
+df_group_flagged <- df_long |>
+  filter(!is.na(PracticeTimes)) |>
+  group_by(Session, PracticeTimes) |>
+  mutate(
+    Q1 = quantile(RT_change, 0.25),
+    Q3 = quantile(RT_change, 0.75),
+    Lower = Q1 - 1.5 * IQR(RT_change),
+    Upper = Q3 + 1.5 * IQR(RT_change),
+    Extreme = RT_change < Lower | RT_change > Upper
+  ) |>
+  ungroup()
+
+# Compare original and outlier-excluded results
+group_sensitivity <- df_group_flagged |>
+  group_by(Session, PracticeTimes) |>
+  summarise(
+    N = n(),
+    N_extreme = sum(Extreme),
+    Mean_all = mean(RT_change),
+    Mean_filtered = mean(RT_change[!Extreme]),
+    Median_all = median(RT_change),
+    Median_filtered = median(RT_change[!Extreme]),
+    .groups = "drop"
+  )
+
+group_sensitivity |>
+  select(
+    Session, PracticeTimes,
+    Median_all, Median_filtered
+  ) |>
+  pivot_longer(
+    cols = starts_with("Median"),
+    names_to = "Data",
+    values_to = "Median_change"
+  ) |>
+  ggplot(aes(
+    x = Session,
+    y = Median_change,
+    color = factor(PracticeTimes),
+    group = PracticeTimes
+  )) +
+  geom_line() +
+  geom_point(size = 2.5) +
+  facet_wrap(
+    ~ Data,
+    labeller = as_labeller(c(
+      Median_all = "All observations",
+      Median_filtered = "Without flagged outliers"
+    ))
+  ) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Median Improvement Across Sessions",
+    x = "Session",
+    y = "Median RT change (ms)",
+    color = "Practice trials"
+  ) +
+  theme_minimal()
+
+group_sensitivity
+```
+Session 2.1 showed an unexpected pattern: participants in the 5-trial group had a larger median immediate improvement than those in the 10-trial group.
+
+This difference was not explained entirely by extreme observations, as the pattern remained after removing flagged outliers.
+
+However, the sample sizes were small, and this pattern was not consistently observed in other sessions. It should therefore be treated as an exploratory finding rather than evidence that fewer practice trials are more effective.
+
+## 4.3 Difference in Benchmarks
+```{r}
+baseline_by_group <- df_long |>
+  filter(!is.na(PracticeTimes)) |>
+  group_by(Session, PracticeTimes) |>
+  mutate(
+    Baseline_level = ntile(Benchmark, 2),
+    Baseline_level = factor(
+      Baseline_level,
+      levels = 1:2,
+      labels = c("Lower baseline", "Higher baseline")
+    )
+  ) |>
+  group_by(Session, PracticeTimes, Baseline_level) |>
+  summarise(
+    N = n(),
+    Median_baseline = median(Benchmark),
+    Median_change = median(RT_change),
+    .groups = "drop"
+  )
+
+baseline_by_group
+
+df_long |>
+  filter(!is.na(PracticeTimes)) |>
+  ggplot(aes(
+    x = factor(PracticeTimes),
+    y = Benchmark,
+    fill = factor(PracticeTimes)
+  )) +
+  geom_boxplot(alpha = 0.4, outlier.shape = NA) +
+  geom_jitter(width = 0.05, alpha = 0.5) +
+  facet_wrap(~ Session) +
+  labs(
+    title = "Baseline RT by Practice Group",
+    x = "Practice trials",
+    y = "Baseline RT (ms)"
+  ) 
+
+df_long |>
+  filter(!is.na(PracticeTimes)) |>
+  ggplot(aes(
+    x = Benchmark,
+    y = AfterPractice,
+    color = factor(PracticeTimes)
+  )) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    linetype = "dashed"
+  ) +
+  geom_point(size = 2.3, alpha = 0.75) +
+  facet_wrap(~ Session) +
+  labs(
+    title = "Starting RT and After-Practice RT",
+    x = "Baseline RT (ms)",
+    y = "After-practice RT (ms)",
+    color = "Practice trials"
+  )
+
+baseline_levels <- df_long |>
+  filter(!is.na(PracticeTimes)) |>
+  group_by(Session) |>
+  mutate(
+    Baseline_level = ntile(Benchmark, 3),
+    Baseline_level = factor(
+      Baseline_level,
+      levels = 1:3,
+      labels = c("Lower", "Middle", "Higher")
+    )
+  ) |>
+  ungroup()
+
+baseline_levels |>
+  group_by(Session, Baseline_level) |>
+  summarise(
+    N = n(),
+    Median_baseline = median(Benchmark),
+    Median_change = median(RT_change),
+    Mean_change = mean(RT_change),
+    .groups = "drop"
+  )
+```
+Baseline reaction times varied between practice groups and across sessions. Participants with higher baseline RT sometimes showed larger immediate improvements, particularly when their initial reaction times were unusually high.
+
+However, the relationship was not consistent across all baseline levels or sessions. Differences in starting RT may contribute to the observed differences in improvement between practice groups.
+
+Therefore, baseline RT should be considered when interpreting group differences, while recognizing that RT change is mathematically related to baseline RT.
+
+# 5. Session-level covariates
+## 5.1 Caffeine timing
+### General view
+```{r}
+# Missing values
+df_long |>
+  summarise(
+    Observed = sum(!is.na(LastCaff)),
+    Missing = sum(is.na(LastCaff))
+  )
+
+# Distribution of caffeine timing
+df_long |>
+  filter(!is.na(LastCaff)) |>
+  mutate(
+    Interval = cut(
+      LastCaff,
+      breaks = c(-Inf, 4, 6, 8, 12, 24, Inf)
+    )
+  ) |>
+  count(Interval)
+
+# Caffeine timing vs baseline RT
+ggplot(
+  df_long |> filter(!is.na(LastCaff)),
+  aes(x = LastCaff, y = Benchmark)
+) +
+  geom_point(alpha = 0.8, color = "darkolivegreen3") +
+  labs(
+    title = "Hours Since Caffeine vs. Baseline RT",
+    x = "Hours since caffeine",
+    y = "Baseline RT (ms)"
+  ) 
+df_long |>
+  count(LastCaff_other, sort = TRUE)
+```
+41 out of 112 obs have missing numeric caffeine information, though some have useful text responses. Most recorded caffeine times are either within 24 hours or more than one day ago. The scatterplot shows no clear relationship between caffeine timing and baseline reaction time. Before comparing recent and non-recent caffeine groups, we need to review the text responses carefully. The large amount of missing data may also affect the results.
+
+### Reasonable Cutoff
+```{r}
+cutoff_summary <- purrr::map_dfr(c(4, 6, 8, 12, 24), function(h) {
+  df_long |>
+    mutate(
+      Caff_text = str_to_lower(str_squish(LastCaff_other)),
+
+      Caff_group = case_when(
+        !is.na(LastCaff) & LastCaff <= h ~ "Recent",
+        !is.na(LastCaff) & LastCaff > h ~ "Not recent",
+
+        # Clearly non-recent responses
+        str_detect(
+          Caff_text,
+          "more than\\s*\\d+\\s*hours?|day|month|week|never|none|\\bno\\b|don't|dont"
+        ) ~ "Not recent",
+
+        TRUE ~ NA_character_
+      )
+    ) |>
+    filter(!is.na(Caff_group)) |>
+    group_by(Caff_group) |>
+    summarise(
+      N = n(),
+      Median_baseline = median(Benchmark, na.rm = TRUE),
+      Median_change = median(RT_change, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    mutate(Cutoff = h)
+})
+
+cutoff_summary |>
+  tidyr::pivot_wider(
+    names_from = Caff_group,
+    values_from = c(N, Median_baseline, Median_change),
+    names_sep = "_"
+  ) |>
+  mutate(
+    Baseline_diff = `Median_baseline_Not recent` -
+                    Median_baseline_Recent,
+    Change_diff = `Median_change_Not recent` -
+                  Median_change_Recent
+  ) |>
+  arrange(Cutoff)
+```
+
+We compared different caffeine cutoffs (4–24 hours) to see whether our findings depend on how we define recent caffeine consumption. Since caffeine's half-life is typically around 3–7 hours, we considered 8 hours a reasonable exploratory cutoff.
+
+The recent group consistently had a lower median baseline RT, although the difference decreased from 42 ms at 4 hours to 13 ms at 24 hours. Differences in immediate improvement were smaller for cutoffs of 4–12 hours, while the not-recent group showed greater improvement at 24 hours.
+
+This suggests a possible association between more recent caffeine consumption and faster baseline reactions, but not a consistent association with practice improvement. We use 8 hours as an exploratory cutoff for future EDA, considering caffeine's variable half-life, while recognizing that the results depend on group classification, but this is not a strict biological threshold.
+
+```{r}
+# Create caffeine groups
+df_long <- df_long |>
+  mutate(
+    Caff_text = str_to_lower(str_squish(LastCaff_other)),
+
+    RecentCaff = case_when(
+      !is.na(LastCaff) & LastCaff <= 8 ~ "Recent",
+      !is.na(LastCaff) & LastCaff > 8 ~ "Not recent",
+
+      str_detect(
+        Caff_text,
+        "more than\\s*\\d+\\s*hours?|day|month|week|never|none|\\bno\\b|don't|dont"
+      ) ~ "Not recent",
+
+      TRUE ~ NA_character_
+    ),
+
+    RecentCaff = factor(
+      RecentCaff,
+      levels = c("Recent", "Not recent")
+    )
+  )
+
+# Check classification counts
+df_long |>
+  count(RecentCaff, .drop = FALSE)
+
+df_long |>
+  filter(is.na(RecentCaff)) |>
+  mutate(
+    Missing_reason = case_when(
+      is.na(LastCaff) & is.na(LastCaff_other) ~ "Missing information",
+      TRUE ~ "Unclassified text"
+    )
+  ) |>
+  select(Id, Session, LastCaff, LastCaff_other, Missing_reason)
+```
+
+Using the 8-hour cutoff, only 6 of the 112 observations remained unclassified. Among these, five had missing caffeine information, while one contained an ambiguous text response. Overall, the classification covers most observations, so the remaining unclassified cases are unlikely to substantially reduce the sample size for subsequent EDA.
+
+## 5.2 Time since Last Meal
+```{r}
+df_long |>
+  summarise(
+    Observed = sum(!is.na(LastMeal)),
+    Missing = sum(is.na(LastMeal)),
+    Mean = mean(LastMeal, na.rm = TRUE),
+    Median = median(LastMeal, na.rm = TRUE),
+    SD = sd(LastMeal, na.rm = TRUE),
+    Min = min(LastMeal, na.rm = TRUE),
+    Max = max(LastMeal, na.rm = TRUE)
+  )
+
+df_long |>
+  filter(is.na(LastMeal), !is.na(LastMeal_other)) |>
+  count(LastMeal_other, sort = TRUE)
+
+ggplot(df_long, aes(x = LastMeal)) +
+  geom_histogram(
+    binwidth = 1,
+    fill = "darkseagreen3",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Time Since Last Meal",
+    x = "Hours since last meal",
+    y = "Number of sessions"
+  )
+```
+Time since last meal is right-skewed, with most sessions occurring within a few hours of eating. A smaller concentration appears around 12–15 hours, possibly reflecting overnight fasting. The mean (5.13 hours) exceeds the median (3 hours), we believe that longer intervals influence the average. 
+
+```{r}
+ggplot(df_long, aes(x = LastMeal, y = Benchmark)) +
+  geom_point(alpha = 0.9, color = "darkseagreen3") +
+  labs(
+    title = "Time Since Last Meal vs Baseline RT",
+    x = "Hours since last meal",
+    y = "Baseline RT (ms)"
+  ) 
+
+ggplot(df_long, aes(x = LastMeal, y = RT_change)) +
+  geom_point(alpha = 0.9, color = "darkseagreen3") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Time Since Last Meal vs Immediate RT Change",
+    x = "Hours since last meal",
+    y = "RT change (ms)"
+  ) 
+```
+We examined whether time since last meal is associated with baseline RT or immediate practice improvement. Neither scatterplot shows a clear relationship, and most participants improved regardless of meal timing.
+
+A few unusually large improvements occur shortly after eating, but these observations also have high baseline RTs. Since observations are concentrated at shorter meal intervals, patterns at longer intervals are less reliable.
+
+Overall, time since last meal does not appear to have a strong association with reaction time in these plots.
+
+```{r}
+df_long |>
+  group_by(TimeOfDay) |>
+  summarise(
+    N = sum(!is.na(LastMeal)),
+    Median = median(LastMeal, na.rm = TRUE),
+    Mean = mean(LastMeal, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+ggplot(df_long, aes(x = TimeOfDay, y = LastMeal, fill = TimeOfDay)) +
+  geom_boxplot(alpha = 0.7, na.rm = TRUE) +
+  labs(
+    title = "Time Since Last Meal by Time of Day",
+    x = "Time of day",
+    y = "Hours since last meal"
+  ) +
+  theme(legend.position = "none")
+```
+We compared meal timing between morning and evening sessions to investigate the longer intervals observed in the histogram. Although both groups have a median of 3 hours, morning sessions show much greater variability and a higher mean (possible overnight fasting).
+
+This suggests that meal timing is associated with time of day, which could complicate its relationship with reaction time. Therefore, any apparent meal-timing effect should be interpreted alongside morning/evening differences.
+
+## 5.3 Sleep Hours
+### Distribution
+```{r}
+df_long |>
+  summarise(
+    Observed = sum(!is.na(SleepHours)),
+    Missing = sum(is.na(SleepHours)),
+    Mean = mean(SleepHours, na.rm = TRUE),
+    Median = median(SleepHours, na.rm = TRUE),
+    SD = sd(SleepHours, na.rm = TRUE),
+    Min = min(SleepHours, na.rm = TRUE),
+    Max = max(SleepHours, na.rm = TRUE)
+  )
+
+ggplot(df_long, aes(x = SleepHours)) +
+  geom_histogram(
+    binwidth = 1,
+    fill = "aquamarine3",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Sleep Duration",
+    x = "Sleep duration (hours)",
+    y = "Number of sessions"
+  )
+
+```
+
+Sleep duration is approximately unimodal, with most observations concentrated around 7–8 hours. Only one observation is missing, and no obvious extreme values appear.
+
+### Within a Day
+```{r}
+sleep_daily <- df_long |>
+  select(Id, Day, TimeOfDay, SleepHours) |>
+  pivot_wider(
+    names_from = TimeOfDay,
+    values_from = SleepHours
+  ) |>
+  mutate(
+    Same_sleep = case_when(
+      is.na(Morning) | is.na(Evening) ~ NA,
+      TRUE ~ near(Morning, Evening)
+    ),
+    Difference = Evening - Morning
+  )
+
+sleep_daily |>
+  summarise(
+    N_pairs = n(),
+    Same = sum(Same_sleep, na.rm = TRUE),
+    Different = sum(!Same_sleep, na.rm = TRUE),
+    Missing = sum(is.na(Same_sleep))
+  )
+sleep_daily |>
+  filter(!is.na(Same_sleep), !Same_sleep) |>
+  select(Id, Day, Morning, Evening, Difference)
+
+sleep_by_day <- df_long |>
+  filter(TimeOfDay == "Morning") |>
+  select(Id, Day, SleepHours)
+```
+Sleep duration was consistent between morning and evening sessions for 54 of 55 complete participant day pairs (another 1 missing). Only Participant 19 on Day 1 reported different values (8 vs 7 hours), possibly due to a recording error. We retained both values because the correct value could not be verified.
+
+### Sleep Hours vs RT
+```{r}
+df_long |>
+  filter(Id != "19") |>
+  pivot_longer(
+    cols = c(Benchmark, RT_change),
+    names_to = "Outcome",
+    values_to = "RT"
+  ) |>
+  ggplot(aes(x = SleepHours, y = RT)) +
+  geom_point(alpha = 0.5, color = "aquamarine3") +
+  facet_wrap(~ Outcome, scales = "free_y") +
+  labs(
+    title = "Sleep Duration and Reaction Time",
+    x = "Sleep duration (hours)",
+    y = "Reaction time (ms)"
+  )
+
+df_long |>
+  filter(Id != "19") |>
+  ggplot(aes(x = SleepHours, y = RT_change)) +
+  geom_point(alpha = 0.9, color = "aquamarine3") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  facet_wrap(~ Session, ncol = 2) +
+  labs(
+    title = "Sleep Duration vs Practice Improvement by Session",
+    x = "Sleep duration (hours)",
+    y = "RT change (ms)"
+  ) +
+  theme_minimal()
+```
+We explored whether sleep duration is associated with baseline reaction time or improvement after practice. Neither scatterplot shows a clear relationship, and most observations indicate improvement regardless of sleep duration.
+
+The session-specific plots also show no consistent association between longer sleep and greater improvement. Some unusual large improvements appear around 7–8 hours, particularly in Session 1.1, but these may be influenced by high baseline RTs.
+
+Overall, sleep duration does not show a strong visual association with reaction time or immediate practice improvement in our data.
+
+## 5.4 Device
+```{r}
+df_long |>
+  count(Device, sort = TRUE)
+
+ggplot(df_long |> filter(!is.na(Device)),
+       aes(x = Device)) +
+  geom_bar(fill = "sienna1", color = "white") +
+  labs(
+    title = "Device Frequency",
+    x = "Device",
+    y = "Number of sessions"
+  ) +
+  theme_minimal()
+```
+
+### Device and RT
+```{r}
+ggplot(df_long |> filter(!is.na(Device)),
+       aes(x = Device, y = Benchmark)) +
+  geom_boxplot(fill = "gold", outlier.shape = NA) +
+  geom_jitter(width = 0.12, alpha = 0.9,
+              color = "sienna1") +
+  labs(
+    title = "Baseline RT by Device",
+    x = "Device",
+    y = "Baseline RT (ms)"
+  ) 
+```
+We want to see whether different input devices might affect reaction time measurements. Mouse was the most commonly used device. Baseline RT differed noticeably across devices: mouse had the lowest median RT (around 220 ms), while touchpad had the highest  and the greatest variability.
+
+These differences suggest that device type may be relevant to reaction time measurements. However, they could also reflect differences between participants. We will therefore examine whether participants switched devices across sessions and whether switching coincided with changes in RT.
+
+### Device Transition
+```{r}
+device_switch <- df_long |>
+  group_by(Id) |>
+  summarise(
+    N_devices = n_distinct(Device, na.rm = TRUE),
+    Switched = N_devices > 1,
+    .groups = "drop"
+  )
+
+device_switch |>
+  count(Switched)
+
+device_transitions <- df_long |>
+  arrange(Id, Session) |>
+  group_by(Id) |>
+  mutate(
+    Previous_device = lag(Device),
+    Previous_RT = lag(Benchmark),
+
+    Device_changed = case_when(
+      is.na(Device) | is.na(Previous_device) ~ NA,
+      TRUE ~ Device != Previous_device
+    ),
+
+    Baseline_difference = Benchmark - Previous_RT
+  ) |>
+  filter(!is.na(Previous_device)) |>
+  ungroup()
+
+df_long |>
+  semi_join(
+    device_switch |> filter(Switched),
+    by = "Id"
+  ) |>
+  select(Id, Session, Device, Benchmark, RT_change) |>
+  arrange(Id, Session)
+
+ggplot(
+  device_transitions |> filter(!is.na(Device_changed)),
+  aes(x = factor(Device_changed), y = Baseline_difference)
+) +
+  geom_boxplot(fill = "sienna1", outlier.shape = NA) +
+  geom_jitter(width = 0.1, alpha = 0.6) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  scale_x_discrete(labels = c("Same device", "Switched device")) +
+  labs(
+    title = "Baseline RT Changes Between Consecutive Sessions",
+    x = "Device switching",
+    y = "Change in baseline RT (ms)"
+  ) 
+```
+We compared changes in baseline RT between consecutive sessions to check whether switching devices might affect reaction time measurements.
+
+Participants who kept the same device generally showed smaller changes, while those who switched devices showed much greater variability. However, there was no clear direction of change, suggesting that switching devices may introduce measurement variability rather than consistently increasing or decreasing RT.
+
+Since relatively few sessions involved device switching, and changes in RT may also be related to practice or time of day. We cannot determine whether device switching itself caused the greater variability.
+
+```{r}
+device_transitions |>
+  filter(Device_changed) |>
+  mutate(
+    Transition = paste(Previous_device, "→", Device)
+  ) |>
+  select(
+    Id, Session, Transition,
+    Previous_RT, Benchmark, Baseline_difference
+  ) |>
+  arrange(desc(abs(Baseline_difference)))
+```
+We further examined individual device transitions to understand the large variability in baseline RT changes. The largest changes often involved switching between touchpad and touchscreen. For example, two touchpad-to-touchscreen transitions showed substantial decreases in RT, while touchscreen-to-touchpad transitions showed inconsistent results.
+
+This suggests that device switching may contribute to variability in RT measurements, but its effect is not consistent across participants. Since session order and previous practice may also influence RT, device switching should be considered when interpreting longitudinal changes.
+
+# 6. Participant-level characteristics
+
+```{r}
+participant_vars <- c("PracticeTimes", "Sports", "VideoGame", "Gender",
+                      "Height", "Glasses", "Injured", "Prescription")
+
+# Verify characteristics are constant across sessions (nonempty output needs review)
+df_long |>
+  group_by(Id) |>
+  summarise(across(all_of(participant_vars), ~n_distinct(.x, na.rm = TRUE)),
+            .groups = "drop") |>
+  pivot_longer(-Id, names_to = "Variable", values_to = "Distinct_values") |>
+  filter(Distinct_values > 1)
+
+df_participant <- df_long |>
+  group_by(Id) |>
+  summarise(
+    across(all_of(participant_vars), ~ {
+      vals <- .x[!is.na(.x)]
+      if (length(vals)) vals[1] else .x[NA_integer_][1]
+    }),
+    Mean_Benchmark = mean(Benchmark, na.rm = TRUE),
+    Mean_RT_change = mean(RT_change, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(Height_num = readr::parse_number(as.character(Height)))
+
+nrow(df_participant)
+
+```
+
+
+## 6. Participant-level characteristics
+
+We examine whether participant characteristics are associated with baseline reaction time or immediate improvement after practice. Each participant is represented once, using their average RT across four sessions.`
+
+## 6.1 Sports
+
+```{r}
+# Ordinal Data
+df_participant <- df_participant |>
+  mutate(
+    Sports = factor(
+      Sports,
+      levels = c("No", "Sometimes", "Often"),
+      ordered = TRUE
+    )
+  )
+
+df_participant |>
+  count(Sports, sort = TRUE)
+
+ggplot(df_participant |> filter(!is.na(Sports)),
+       aes(x = factor(Sports))) +
+  geom_bar(fill = "lightblue", color = "white") +
+  labs(
+    title = "Sports Participation",
+    x = "Sports",
+    y = "Participants"
+  )
+```
+
+```{r}
+df_participant |>
+  filter(!is.na(Sports)) |>
+  group_by(Sports) |>
+  summarise(
+    N = n(),
+    Mean_Baseline = mean(Mean_Benchmark, na.rm = TRUE),
+    Median_Baseline = median(Mean_Benchmark, na.rm = TRUE),
+    SD_Baseline = sd(Mean_Benchmark, na.rm = TRUE),
+    Mean_Change = mean(Mean_RT_change, na.rm = TRUE),
+    Median_Change = median(Mean_RT_change, na.rm = TRUE),
+    SD_Change = sd(Mean_RT_change, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(across(where(is.numeric) & !any_of("N"), ~round(.x, 2)))
+
+ggplot(df_participant |> filter(!is.na(Sports)),
+       aes(x = factor(Sports), y = Mean_Benchmark)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  labs(
+    title = "Mean Baseline RT by Sports Participation",
+    x = "Sports",
+    y = "Mean baseline RT (ms)"
+  ) 
+
+ggplot(df_participant |> filter(!is.na(Sports)),
+       aes(x = factor(Sports), y = Mean_RT_change)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Mean Immediate RT Change by Sports Participation",
+    x = "Sports",
+    y = "Mean RT change (ms)"
+  )
+```
+Since sports participation is ordinal, we also examined whether RT followed a consistent trend across increasing participation levels. Median baseline RT decreased slightly as sports participation increased, suggesting a possible association between more frequent sports participation and faster reaction times.
+
+However, the distributions overlap considerably, and only three participants reported frequent sports participation. So the observed trend is weak and should be interpreted cautiously.
+
+Participants in all sports participation groups generally showed immediate improvement after practice. Those who sometimes participated in sports had the largest median improvement, while frequent participants showed the smallest. Again, the distributions overlapped, and there was no clear ordered relationship between sports participation and immediate RT improvement. The small number of frequent participants also limits the interpretation of these differences.
+
+
+## 6.3 Video game experience
+We examine whether video game experience is associated with reaction speed or the amount of improvement after practice.
+
+```{r}
+# Ordinal Data
+df_participant <- df_participant |>
+  mutate(
+    VideoGame = factor(
+      VideoGame,
+      levels = c("No", "Sometimes", "Often"),
+      ordered = TRUE
+    )
+  )
+
+df_participant |>
+  count(VideoGame, sort = TRUE)
+
+ggplot(df_participant |> filter(!is.na(VideoGame)),
+       aes(x = factor(VideoGame))) +
+  geom_bar(fill = "lightblue", color = "white") +
+  labs(
+    title = "Video Game Experience",
+    x = "Video game experience",
+    y = "Participants"
+  )
+```
+
+```{r}
+ggplot(df_participant |> filter(!is.na(VideoGame)),
+       aes(x = factor(VideoGame), y = Mean_Benchmark)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  labs(
+    title = "Mean Baseline RT by Video Game Experience",
+    x = "Video game experience",
+    y = "Mean baseline RT (ms)"
+  )
+
+ggplot(df_participant |> filter(!is.na(VideoGame)),
+       aes(x = factor(VideoGame), y = Mean_RT_change)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Mean Immediate RT Change by Video Game Experience",
+    x = "Video game experience",
+    y = "Mean RT change (ms)"
+  )
+```
+Median baseline RT generally decreased as video game experience increased. Frequent players had the lowest median baseline RT, while non-players had the highest. A possible association may exist between more frequent gaming and faster reaction times. However, the occasional gaming group showed substantial variability, and the distributions overlapped.
+
+All three groups generally improved after practice. Frequent players showed slightly greater median improvement than non-players, while occasional players showed the smallest improvement. However, there was no consistent trend across increasing gaming frequency.
+
+Overall, video game experience appeared to have a clearer descriptive association with baseline RT than with immediate practice improvement. These patterns should be interpreted cautiously because of the small sample size and individual variability.
+
+
+## 6.4 Gender
+
+We explore whether baseline RT and immediate practice improvement differ across the recorded gender groups.
+
+```{r}
+df_participant |>
+  count(Gender, sort = TRUE)
+
+ggplot(df_participant |> filter(!is.na(Gender)),
+       aes(x = Gender)) +
+  geom_bar(fill = "lightblue", color = "white") +
+  labs(
+    title = "Participants by Gender",
+    x = "Gender",
+    y = "Participants"
+  )
+```
+
+```{r}
+df_participant |>
+  filter(!is.na(Gender)) |>
+  group_by(Gender) |>
+  summarise(
+    N = n(),
+    Mean_Baseline = mean(Mean_Benchmark, na.rm = TRUE),
+    Median_Baseline = median(Mean_Benchmark, na.rm = TRUE),
+    SD_Baseline = sd(Mean_Benchmark, na.rm = TRUE),
+    Mean_Change = mean(Mean_RT_change, na.rm = TRUE),
+    Median_Change = median(Mean_RT_change, na.rm = TRUE),
+    SD_Change = sd(Mean_RT_change, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(across(-c(Gender, N), ~round(.x, 2)))
+
+ggplot(df_participant |> filter(!is.na(Gender)),
+       aes(x = Gender, y = Mean_Benchmark)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  labs(
+    title = "Mean Baseline RT by Gender",
+    x = "Gender",
+    y = "Mean baseline RT (ms)"
+  ) +
+  theme_minimal()
+
+ggplot(df_participant |> filter(!is.na(Gender)),
+       aes(x = Gender, y = Mean_RT_change)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Mean Immediate RT Change by Gender",
+    x = "Gender",
+    y = "Mean RT change (ms)"
+  ) 
+```
+Male participants generally had lower median baseline RT than those recorded as women, suggesting a possible difference in baseline reaction speed. However, both groups showed substantial variability, and their distributions overlapped.
+
+Both groups generally improved after practice, with men showing a slightly larger median improvement. However, the difference was relatively small compared with the variation within each group, and both groups included participants with unusually large improvements.
+
+Overall, gender showed a association with baseline RT, but the difference in immediate practice improvement was less clear. These observations do not establish that gender itself explains the differences in reaction time. (potential difference in other covariates, which will be explored later)
+
+
+## 6.5 Glasses and Prescription
+
+We examine whether glasses usage and prescription strength are associated with baseline reaction time and immediate improvement after practice.
+
+### 6.5.1 Glasses usage
+
+```{r}
+df_participant |>
+  count(Glasses, sort = TRUE)
+
+ggplot(df_participant |> filter(!is.na(Glasses)),
+       aes(x = factor(Glasses))) +
+  geom_bar(fill = "lightblue", color = "white") +
+  labs(
+    title = "Participants by Glasses Usage",
+    x = "Glasses",
+    y = "Participants"
+  )
+```
+
+```{r}
+df_participant |>
+  filter(!is.na(Glasses)) |>
+  group_by(Glasses) |>
+  summarise(
+    N = n(),
+    Mean_Baseline = mean(Mean_Benchmark, na.rm = TRUE),
+    Median_Baseline = median(Mean_Benchmark, na.rm = TRUE),
+    SD_Baseline = sd(Mean_Benchmark, na.rm = TRUE),
+    Mean_Change = mean(Mean_RT_change, na.rm = TRUE),
+    Median_Change = median(Mean_RT_change, na.rm = TRUE),
+    SD_Change = sd(Mean_RT_change, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(across(-c(Glasses, N), ~round(.x, 2)))
+
+ggplot(df_participant |> filter(!is.na(Glasses)),
+       aes(x = factor(Glasses), y = Mean_Benchmark)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  labs(
+    title = "Mean Baseline RT by Glasses Usage",
+    x = "Glasses",
+    y = "Mean baseline RT (ms)"
+  ) 
+ggplot(df_participant |> filter(!is.na(Glasses)),
+       aes(x = factor(Glasses), y = Mean_RT_change)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Mean Immediate RT Change by Glasses Usage",
+    x = "Glasses",
+    y = "Mean RT change (ms)"
+  ) 
+```
+
+Most participants reported wearing glasses. Participants wearing glasses had slightly higher median baseline RT and greater variability, although the difference between group medians was relatively small.
+
+Both groups generally improved after practice. Participants wearing glasses showed a larger median improvement, but their RT changes were also more variable. The unequal group sizes and substantial individual variability make it difficult to draw strong conclusions.
+
+### Prescription
+```{r prescription-distribution}
+df_participant |>
+  count(Prescription, sort = TRUE)
+
+df_participant |>
+  summarise(
+    N_recorded = sum(!is.na(Prescription)),
+    N_missing = sum(is.na(Prescription)),
+    Min = min(Prescription, na.rm = TRUE),
+    Median = median(Prescription, na.rm = TRUE),
+    Mean = mean(Prescription, na.rm = TRUE),
+    Max = max(Prescription, na.rm = TRUE)
+  )
+
+ggplot(df_participant, aes(x = Prescription)) +
+  geom_histogram(
+    bins = 8,
+    fill = "lightblue",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Recorded Prescription",
+    x = "Recorded prescription",
+    y = "Participants"
+  )
+```
+
+The recorded prescriptions varied widely and included both positive and negative values. Although the median recorded prescription was negative, the mean was close to zero because positive and negative values offset each other. Therefore, the mean is not particularly informative for describing prescription strength.
+
+```{r prescription-rt}
+ggplot(df_participant,
+       aes(x = Prescription, y = Mean_Benchmark)) +
+  geom_point(color = "lightblue3", alpha = 0.9, size = 2) +
+  labs(
+    title = "Prescription vs Mean Baseline RT",
+    x = "Recorded prescription",
+    y = "Mean baseline RT (ms)"
+  ) +
+  theme_minimal()
+
+ggplot(df_participant,
+       aes(x = Prescription, y = Mean_RT_change)) +
+  geom_point(color = "lightblue3", alpha = 0.9, size = 2) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Prescription vs Mean Immediate RT Change",
+    x = "Recorded prescription",
+    y = "Mean RT change (ms)"
+  ) +
+  theme_minimal()
+
+```
+For baseline RT, participants with positive prescription values generally appeared to have higher RT, but there was considerable variability and no clear relationship across the full range of prescriptions.
+
+For immediate practice improvement, nearly all participants with recorded prescriptions showed negative RT changes, indicating improvement after practice. However, there was no consistent relationship between prescription values and the amount of improvement. A few participants showed particularly large improvements.
+
+Overall, neither plot provided strong evidence of a clear relationship between recorded prescription and reaction time. The small sample size, and uncertainty about the meaning of positive and negative prescription values further limit interpretation.
+
+
+
+## 6.6 Injury
+### Distribution of injury
+
+```{r injury-distribution}
+df_participant |>
+  count(Injured, sort = TRUE)
+
+ggplot(df_participant |> filter(!is.na(Injured)),
+       aes(x = factor(Injured))) +
+  geom_bar(fill = "chocolate2", color = "white") +
+  labs(
+    title = "Participants by Injury Status",
+    x = "Injury status",
+    y = "Participants"
+  ) 
+
+```
+
+### Summary statistics
+```{r}
+df_participant |>
+  filter(!is.na(Injured)) |>
+  group_by(Injured) |>
+  summarise(
+    N = n(),
+    Mean_Baseline = mean(Mean_Benchmark, na.rm = TRUE),
+    Median_Baseline = median(Mean_Benchmark, na.rm = TRUE),
+    SD_Baseline = sd(Mean_Benchmark, na.rm = TRUE),
+    Mean_Change = mean(Mean_RT_change, na.rm = TRUE),
+    Median_Change = median(Mean_RT_change, na.rm = TRUE),
+    SD_Change = sd(Mean_RT_change, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(across(-c(Injured, N), ~round(.x, 2)))
+
+ggplot(df_participant |> filter(!is.na(Injured)),
+       aes(x = factor(Injured), y = Mean_Benchmark)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  labs(
+    title = "Mean Baseline RT by Injury Status",
+    x = "Injury status",
+    y = "Mean baseline RT (ms)"
+  ) 
+
+ggplot(df_participant |> filter(!is.na(Injured)),
+       aes(x = factor(Injured), y = Mean_RT_change)) +
+  geom_boxplot(fill = "lightblue", outlier.shape = NA) +
+  geom_jitter(width = 0.12, color = "steelblue", alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Mean Immediate RT Change by Injury Status",
+    x = "Injury status",
+    y = "Mean RT change (ms)"
+  ) 
+```
+Participants who reported an injury generally had higher baseline RT. However, only four participants reported an injury, and the distributions overlapped considerably.
+
+Both groups generally improved after practice, with similar median RT changes. The injured group showed greater variability in improvement, partly influenced by one participant with a particularly large improvement.
+
+The injured group had a higher median baseline RT but did not show consistently greater improvement. This reinforces the distinction between baseline reaction speed and responsiveness to immediate practice.
+
+
+## 6.7 Height
+```{r height-distribution}
+df_participant |>
+  count(Height, sort = TRUE) |>
+  arrange(Height)
+
+ggplot(df_participant, aes(x = Height)) +
+  geom_histogram(
+    bins = 8,
+    fill = "steelblue",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Participant Height",
+    x = "Recorded height",
+    y = "Participants"
+  )
+```
+
+```{r}
+df_participant |>
+  summarise(
+    N = sum(!is.na(Height)),
+    Missing = sum(is.na(Height)),
+    Mean = mean(Height, na.rm = TRUE),
+    Median = median(Height, na.rm = TRUE),
+    SD = sd(Height, na.rm = TRUE),
+    Min = min(Height, na.rm = TRUE),
+    Max = max(Height, na.rm = TRUE)
+  ) |>
+  mutate(across(where(is.numeric), ~round(.x, 2)))
+
+ggplot(df_participant, aes(x = Height, y = Mean_Benchmark)) +
+  geom_point(color = "steelblue", alpha = 0.7, size = 2) +
+  labs(
+    title = "Height vs Mean Baseline RT",
+    x = "Recorded height",
+    y = "Mean baseline RT (ms)"
+  ) 
+
+ggplot(df_participant, aes(x = Height, y = Mean_RT_change)) +
+  geom_point(color = "steelblue", alpha = 0.7, size = 2) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Height vs Mean Immediate RT Change",
+    x = "Recorded height",
+    y = "Mean RT change (ms)"
+  )
+```
+Participant heights were mostly concentrated within a reasonable range, with some clustering in the distribution and no obviously implausible values.
+
+For baseline RT, the scatterplot showed considerable variation among participants of similar heights, with no clear increasing or decreasing trend.
+
+For immediate practice improvement, nearly all participants showed negative RT changes regardless of height. A few participants had particularly large improvements, but these were observed at different heights, with no consistent pattern.
+
+Overall, height did not show a clear descriptive relationship with either baseline RT or immediate practice improvement, suggesting that it may not be an important explanatory variable in this dataset.
+
+
+# 7. Pre-modeling
+```{r}
+baseline_wide <- df_long |>
+  select(Id, Session, Benchmark) |>
+  pivot_wider(
+    names_from = Session,
+    values_from = Benchmark,
+    names_prefix = "Session_"
+  )
+
+baseline_wide |>
+  select(starts_with("Session_")) |>
+  cor(use = "pairwise.complete.obs")
+
+ggplot(df_long, aes(x = Session, y = Benchmark, group = Id)) +
+  geom_line(alpha = 0.35, color = "cyan3") +
+  geom_point(alpha = 0.6, color = "cyan3") +
+  labs(
+    title = "Baseline RT Trajectories by Participant",
+    x = "Session",
+    y = "Baseline RT (ms)"
+  ) 
+```
+We examined correlations between baseline RT measurements across sessions to explore within-participant dependence. All session pairs showed positive correlations, with the strongest relationship occurring between the two sessions on Day 1. The individual trajectories also showed that participants tended to maintain relatively similar reaction speeds across sessions, although some experienced substantial fluctuations.
+
+These findings suggest that repeated measurements from the same participant are correlated and should not be treated as independent observations. Therefore, a linear mixed-effects model with participant-specific random effects would be appropriate for accounting for within-participant dependence.
+
+We previously observed positive correlations between baseline RT measurements across sessions. We now examine whether immediate RT changes also show within-participant correlations.
+
+```{r}
+change_wide <- df_long |>
+  select(Id, Session, RT_change) |>
+  pivot_wider(
+    names_from = Session,
+    values_from = RT_change,
+    names_prefix = "Session_"
+  )
+
+change_wide |>
+  select(starts_with("Session_")) |>
+  cor(use = "pairwise.complete.obs")
+
+ggplot(df_long, aes(x = Session, y = RT_change, group = Id)) +
+  geom_line(alpha = 0.35, color = "cyan3") +
+  geom_point(alpha = 0.6, color = "cyan3") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Immediate RT Change Trajectories by Participant",
+    x = "Session",
+    y = "RT change (ms)"
+  ) 
+```
+Most participants showed negative RT changes, indicating improvement after practice. However, the magnitude of improvement varied considerably between sessions, and individual trajectories frequently crossed. Participants who showed large improvements in one session did not necessarily maintain similar improvements in later sessions.
+
+Overall, immediate practice improvements appear less consistent within participants than baseline reaction times. However, the trajectories alone do not establish whether repeated RT changes are correlated.
+
+```{r}
+library(dplyr)
+library(readr)
+
+# Preserve the complete EDA dataset
+df_analysis <- df_long |>
+  mutate(
+    Id = factor(Id),
+    Session = factor(
+      as.character(Session),
+      levels = c("1.1", "1.2", "2.1", "2.2")
+    ),
+    SessionNum = as.integer(Session),
+    PracticeTimes = factor(PracticeTimes),
+    RT_change = AfterPractice - Benchmark
+  ) |>
+  arrange(Id, Session)
+
+# Export all observations, including missing values
+write_csv(df_analysis, "reaction_time_analysis.csv")
+
+# Check the exported data
+cat("Number of participants:",
+    n_distinct(df_analysis$Id), "\n")
+
+cat("Number of observations:",
+    nrow(df_analysis), "\n")
+
+cat("Duplicate participant-session pairs:",
+    sum(duplicated(df_analysis[c("Id", "Session")])),
+    "\n")
+
+# Missing values in key modeling variables
+df_analysis |>
+  summarise(
+    across(
+      c(PracticeTimes, Benchmark, AfterPractice,
+        RT_change, Session, RecentCaff),
+      ~ sum(is.na(.x))
+    )
+  )
+
+# Preview
+glimpse(df_analysis)
+```
+
